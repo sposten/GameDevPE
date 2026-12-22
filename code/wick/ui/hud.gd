@@ -16,7 +16,11 @@ func _ready() -> void:
 	_caption.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM, Control.PRESET_MODE_MINSIZE, 30)
 	_caption.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	_caption.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	var backing := StyleBoxFlat.new()  # keeps text readable over ledges and waves
+	backing.bg_color = Color("0b1a38")
+	backing.set_content_margin_all(6)
 	for label: Label in [_top, _gap, _caption]:
+		label.add_theme_stylebox_override("normal", backing)
 		label.add_theme_font_size_override("font_size", int(26 * float(Settings.data["text_scale"])))
 		label.add_theme_color_override("font_outline_color", Color("#0b1b3a"))
 		label.add_theme_constant_override("outline_size", 10)

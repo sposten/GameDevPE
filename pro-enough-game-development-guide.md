@@ -1266,7 +1266,7 @@ Here is the entire design document:
 
 If your design doesn't fit on a page, it isn't small. Notice the last line. "Done" needs a definition, or it recedes like the tide.
 
-![The web build with the tide close below the robot. The water is solid blue with a white wavy crest. The display reads Tide 7 below, CLOSE! and the caption says water surging just below.](figures/wick-tide.png)
+![The web build with the tide close below the robot. The water is solid blue with a white wavy crest. The display reads Tide 15 below, CLOSE! and the caption says water surging just below.](figures/wick-tide.png)
 
 *Figure 18. What the page turned into: the first tower, moments before a bad decision becomes final.*
 
