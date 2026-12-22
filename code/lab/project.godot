@@ -1,0 +1,11 @@
+; Small standalone experiments from the guide. No scenes, just scripts.
+config_version=5
+
+[application]
+
+config/name="Game Dev Lab"
+config/features=PackedStringArray("4.7", "GL Compatibility")
+
+[rendering]
+
+renderer/rendering_method="gl_compatibility"
