@@ -1,7 +1,7 @@
 """Rebuild every SVG in this folder.
 
 uv run --no-project --with numpy --with matplotlib python figures/make_figures.py
-towers.json comes from code/wick/tools/dump_towers.gd; wick.png is a capture of the game itself.
+towers.json comes from code/wick/tools/dump_towers.gd; wick-*.png are captures of the game itself.
 """
 import json
 from pathlib import Path
