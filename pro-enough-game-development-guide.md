@@ -1844,7 +1844,7 @@ flowchart LR
 | **Steam** | \$100 per game, returned after \$1,000 in adjusted gross revenue | 30%, falling to 25% above \$10 million and 20% above \$50 million | 21 days between paying the fee and releasing; page public as "coming soon" for at least 2 weeks |
 | **Epic Games Store** | check their current terms | 0% on a product's first \$1 million per year, then 12% | also relevant to Unreal's reduced royalty |
 | **Apple App Store** | \$99 per year | 30%, or 15% in the Small Business Program (under \$1 million a year) | every version is reviewed by people |
-| **Google Play** | \$25 once | changing region by region during 2026; the new scheme starts at 10% on the first \$1 million a year | new personal accounts need a closed test with 12 testers for 14 days |
+| **Google Play** | \$25 once | changing region by region during 2026; the new scheme starts at 10% on the first \$1 million a year, plus a 5% billing fee if you use Google's payment system | new personal accounts need a closed test with 12 testers for 14 days |
 
 *(Simplified, and from the stores' own pages in December 2026 where possible. Exceptions abound. Read the current terms.)*
 
