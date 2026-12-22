@@ -123,13 +123,11 @@ There are two ways to build 20% of a game. The *horizontal* way finishes all the
 
 ```mermaid
 flowchart LR
-    A["Idea"] --> B["Ugly prototype (days)"]
-    B --> C{"Fun with gray boxes?"}
-    C -- "no" --> A
+    B["Ugly prototype"] --> C{"Fun yet?"}
+    C -- "no" --> B
     C -- "yes" --> D["Vertical slice"]
-    D --> E["Content, one piece at a time"]
-    E --> F["Feature freeze: only fixes"]
-    F --> G["Ship"]
+    D --> E["More content"]
+    E --> F["Freeze, fix, ship"]
 ```
 
 *Figure 2. The path that finishes. Throwing away a prototype is a success: you spent days instead of months finding out.*
@@ -709,7 +707,7 @@ character     3000 px/s  move_and_collide          stopped at the wall
 3. **Turn on continuous collision detection (CCD)** for fast rigid bodies. Then test it. In this experiment on 4.7.2, the *cast ray* mode worked and the *cast shape* mode did not, which the setting's name would never have told you.
 4. **Thicken the walls or cap the speed.** Boring and effective.
 
-Whether a bullet tunnels depends on where its steps happen to land. With the wall moved to 1,000 pixels, the 50-pixel steps landed exactly in it and everything was stopped. That's why this bug "only happens sometimes."
+Whether a bullet tunnels depends on where its steps happen to land. With the wall moved so that it starts at 1,000 pixels, the 50-pixel steps landed exactly in it and everything was stopped. That's why this bug "only happens sometimes."
 
 > **Try It Yourself (8 mins):** (a) At 60 ticks per second, how fast can an 8-pixel bullet go and still be certain to touch a 10-pixel wall on some tick? (The bullet and wall overlap for a stretch of 18 pixels.) (b) Which body type fits a rolling boulder, a coin, a locked gate, a ghost that walks through walls? (c) Run `tunnel.gd` with the wall's X changed to 1005. What changes?
 
@@ -1154,9 +1152,8 @@ You *will* change the format after people have saves. Put a `version` in the fil
 flowchart LR
     F["File on disk"] --> P{"Parses?"}
     P -- "no" --> N["Use defaults"]
-    P -- "yes" --> V["Upgrade 1 to 2, 2 to 3, ..."]
-    V --> C["Check types and ranges"]
-    C --> G["Play"]
+    P -- "yes" --> V["Upgrade step by step"]
+    V --> C["Check values"]
 ```
 
 *Figure 16. Loading a save. Old files walk up the stairs one step at a time, so you never write a 1-to-7 converter.*
@@ -1199,7 +1196,7 @@ About 1 in 12 men and 1 in 200 women have some form of color vision deficiency, 
 
 In our game an unlit lamp is a *hollow* diamond and a lit one is *solid with rays*. The tide has a white crest and dashes, and the HUD says "CLOSE!" in words.
 
-![The game mid-climb. An orange robot jumps between pale ledges on a dark blue tower. A lit lamp below is a solid diamond with rays, and an unlit lamp above is a hollow diamond. A white crab with raised claws waits on a ledge. The caption reads: crab snaps.](figures/wick-climb.png)
+![The game mid-climb. An orange robot jumps between pale ledges on a dark blue tower. A lit lamp below is a solid diamond with rays, and an unlit lamp above is a hollow diamond. A white crab waits on a ledge above. The display reads HOLDING, and the caption says: lamp chimes, tide holds.](figures/wick-climb.png)
 
 *Figure 17. A frame from the web build. Try imagining it in gray: every object still reads.*
 
@@ -1498,7 +1495,7 @@ A hit doesn't kill you. It knocks you back, stuns you for a fifth of a second an
 
 ### 29. Sound, HUD and Options
 
-With the climb working, we add the parts that make it a product and not a demo. They took about as much code as the climb itself. That's normal, and it's the part people forget to plan for.
+With the climb working, we add the parts that make it a product and not a demo. They took nearly as much code as the climb itself. That's normal, and it's the part people forget to plan for.
 
 #### Making Eight Sounds from Nothing
 
@@ -1581,7 +1578,7 @@ The robot earned its keep on its first run. It passed the first and third towers
 FAIL  Gull Tower       0.00 s  lamps 0/5  crab hits 5
 ```
 
-Printing its position twice a second told the story. Near the top, one crab hit knocked it sideways off a narrow ledge. It fell about 920 pixels, eight ledges, before landing on anything. Then it climbed all the way back up to the *same crab*, which did it again, and by then the water had arrived.
+Printing its position twice a second told the story. Near the top, one crab hit knocked it sideways off a narrow ledge. It fell about 920 pixels, eight or nine ledges, before landing on anything. Then it climbed all the way back up to the *same crab*, which did it again, and by then the water had arrived.
 
 No unit test would have caught that. Each rule was doing its job. It was the *combination* that was cruel: strong knockback, narrow ledges near the top, and nothing below to catch you. Three small changes fixed it:
 
@@ -1710,7 +1707,7 @@ For a Godot project:
 - **Ignore** the `.godot/` folder. It's a cache that Godot rebuilds. Ignore your exported builds too.
 - **Never commit** signing keys, store passwords or `export_credentials.cfg`.
 
-Our ignore file for the game is really just two lines:
+For a small Godot game, two lines in `.gitignore` do most of the work:
 
 ```text
 .godot/
@@ -1830,23 +1827,21 @@ Shipping is a skill of its own, and the first time is easier when the stakes are
 
 ```mermaid
 flowchart LR
-    A["Feature freeze"] --> B["Release build from a clean copy"]
-    B --> C["Test the build, not the editor"]
-    C --> D["Store page: name, pictures, text"]
-    D --> E["Age rating and privacy forms"]
-    E --> F["Review and waiting periods"]
-    F --> G["Launch"]
-    G --> H["Watch, fix, thank people"]
+    A["Freeze"] --> B["Build and test it"]
+    B --> C["Store page and forms"]
+    C --> D["Reviews and waiting"]
+    D --> E["Launch"]
+    E --> F["Watch and fix"]
 ```
 
-*Figure 22. The road to release. Beginners plan for the first box and the last.*
+*Figure 22. The road to release. Test the exported build, not the editor, and make it from a clean copy of your repository. Beginners often forget the two boxes in the middle.*
 
 #### What Each Store Wants (December 2026)
 
 | Store | Cost to enter | The store's share | Know before you go |
 | :--- | :--- | :--- | :--- |
 | **itch.io** | free | you choose; the default is 10%, plus payment processing | Web games: a ZIP with up to 1,000 files and 500 MB unpacked |
-| **Steam** | \$100 per game, returned after \$1,000 in adjusted gross revenue | 30%, falling to 25% above \$10 million and 20% above \$50 million | 21 days between paying the fee and releasing, for your first titles; page public as "coming soon" for at least 2 weeks |
+| **Steam** | \$100 per game, returned after \$1,000 in adjusted gross revenue | 30%, falling to 25% above \$10 million and 20% above \$50 million | 21 days between paying the fee and releasing; page public as "coming soon" for at least 2 weeks |
 | **Epic Games Store** | check their current terms | 0% on a product's first \$1 million per year, then 12% | also relevant to Unreal's reduced royalty |
 | **Apple App Store** | \$99 per year | 30%, or 15% in the Small Business Program (under \$1 million a year) | every version is reviewed by people |
 | **Google Play** | \$25 once | changing region by region during 2026; the new scheme starts at 10% on the first \$1 million a year | new personal accounts need a closed test with 12 testers for 14 days |
