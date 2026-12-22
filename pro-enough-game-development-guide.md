@@ -1235,3 +1235,417 @@ Practical rules: no strobes, ever. Use a single soft pulse for an explosion. Don
 
 > **Try It Yourself (15 mins):** (a) Play our game in grayscale, then with the sound off, then with only one hand. Write down the first thing that goes wrong in each. (b) Set tide speed to 0% and climb. Is there still a game in it for somebody? (c) A warning light blinks on for 0.1 seconds and off for 0.1. How many flashes per second is that, and does it pass?
 
+## Part 4: Wick and the Rising Tide
+
+### 24. The One-Page Design, and What We Cut
+
+Time to build something whole. For the next eight sections we'll make one small game from idea to finished web build. The complete project is in `code/wick/`: roughly 1,100 lines of game code and 440 of tests and tools. Open it in Godot and keep it beside you. The text shows the parts worth talking about, not every line.
+
+#### The Page
+
+Here is the entire design document:
+
+> **Wick and the Rising Tide**
+>
+> **One sentence:** You're a little lamplighter robot climbing a flooding lighthouse; reach the great lamp before the sea reaches you.
+>
+> **Who it's for:** people who like short, tense climbs and have ten minutes.
+>
+> **Core verb:** jump. **Twist:** lighting a lamp holds the water still for 2.5 seconds.
+>
+> **Loop:** spot a ledge, jump, land; every fourth ledge has a lamp; the top lamp wins.
+>
+> **Obstacles:** gaps, crabs that charge after a warning, and time.
+>
+> **Lose:** touch the water. **Restart:** instant.
+>
+> **Content:** three towers of 12, 20 and 28 ledges, each a little meaner.
+>
+> **Look:** flat shapes drawn in code. Navy, white, orange, blue. Shape carries meaning.
+>
+> **Sound:** eight generated files. Calm music, with a tense layer when the water is close.
+>
+> **Done when:** a stranger can play all three towers in a browser without help.
+
+If your design doesn't fit on a page, it isn't small. Notice the last line. "Done" needs a definition, or it recedes like the tide.
+
+![The web build with the tide close below the robot. The water is solid blue with a white wavy crest. The display reads Tide 7 below, CLOSE! and the caption says water surging just below.](figures/wick-tide.png)
+
+*Figure 18. What the page turned into: the first tower, moments before a bad decision becomes final.*
+
+#### The Cut List
+
+The first list of ideas was much longer. Here's what was dropped, and why. This table is the most useful thing in Part 4, so read it slowly:
+
+| Idea | Verdict | Why |
+| :--- | :--- | :--- |
+| Double jump | Cut | Doubles the reach, so every gap would need redesigning around it. One verb is enough. |
+| Fighting the crabs | Cut | A second verb, plus health, hit effects and enemy defeats. Crabs work better as moving gaps. |
+| Coins and a shop | Cut | Nothing worth buying in a ten-minute game. It'd be a chore wearing a costume. |
+| A story and talking gulls | Cut | Writing, portraits, a text system and translation. The title tells the story. |
+| Four art themes | Cut | Four times the art, and not one new decision for the player. |
+| Endless mode | Later | The generator could do it, but it needs its own difficulty curve and a leaderboard to matter. |
+| Daily tower | Later | Tempting and nearly free, but it's untested content by definition. |
+| Online leaderboard | Cut | A server, cheating, privacy duties and moderation of names. Best times stay on your own device. |
+| Touch controls | Cut | Needs its own layout and testing on real phones. So this version is keyboard and gamepad only, and the store page would have to say so. |
+| Particles, hit pause, rumble | Cut | Nice, not needed. Squash, shake and sound carry the feel. |
+| Reduced motion, captions, remapping, text size | **Kept** | Cheap now, expensive later, and some players can't play without them. |
+
+Two patterns stand out. The cuts are mostly things that *multiply* (Section 3). And the features that sound least exciting, options and accessibility, stayed in, because they decide who can play at all.
+
+> **Try It Yourself (20 mins):** Write the one page for the game you chose in Section 3, using the same headings. Then list ten features you'd love to add and give each a verdict: kept, later or cut, with a reason. If fewer than six are cut or later, look again.
+
+### 25. Logic First: Code Without a Screen
+
+Where do you begin? Not with the title screen. Start with the rules, in plain scripts that know nothing about scenes, pictures or sounds.
+
+```text
+code/wick/
+  logic/     rules with no nodes: jump_math, jump_assist, stick, tide, tower, crab_brain, save_file
+  actors/    player, lamp, crab (scene plus script)
+  ui/        hud, menu
+  world.gd   one climb            main.gd      the flow of the game
+  settings.gd, sound.gd           the two autoloads
+  tests/     tests, flow, robot   tools/       make_sounds, dump_towers
+```
+
+Each file in `logic/` extends `RefCounted`, Godot's basic "just an object" class. That gives three benefits: tests can create one in a single line with no scene, a rule can't secretly depend on something being on screen, and when the feel is wrong, you know which file to open.
+
+#### An Example: the Tide
+
+The whole antagonist of the game is 15 lines of logic:
+
+```gdscript
+func tick(delta: float, player_y: float) -> void:
+	if calm_left > 0.0:
+		calm_left = maxf(0.0, calm_left - delta)
+		return
+	level -= speed(player_y) * delta
+
+
+## Faster when the player is far ahead, so a lead never makes the water boring.
+func speed(player_y: float) -> float:
+	var gap := level - player_y
+	var hurry := remap(clampf(gap, FAR, FAR * 2.0), FAR, FAR * 2.0, 1.0, 2.0)
+	return base_speed * hurry * assist
+```
+
+`level` is a Y coordinate, so rising means *subtracting*. The `speed` function hides a design decision called **rubber banding**: when you're far ahead, the water rises up to twice as fast, so a strong player still feels chased. It never speeds up when it's close, because losing to an invisible change of the rules feels like cheating. Rubber banding is controversial for that reason, especially in racing games. Used gently, it keeps tension up. Used heavily, it tells good players that skill doesn't matter.
+
+Work one through. Tower 1 has a base speed of 38 px/s, and `FAR` is 620. If you lead by 930, you're halfway between 620 and 1,240, so `hurry` is 1.5 and the tide moves at $38 \times 1.5 = 57$ px/s.
+
+#### And Its Test
+
+```gdscript
+func tide_rules() -> void:
+	var tide := Tide.new()
+	tide.base_speed = 60.0
+	tide.tick(1.0, tide.level - 100.0)
+	check(is_equal_approx(tide.level, Tide.START - 60.0), "rises at base speed")
+	check(is_equal_approx(tide.speed(tide.level - 5000.0), 120.0), "at most double speed")
+	tide.calm()
+	var before := tide.level
+	tide.tick(1.0, 0.0)
+	check(tide.level == before, "a lamp holds it still")
+```
+
+It simulates a full second in one call and never opens a window. That's the payoff of keeping the rules apart from the drawing.
+
+> **Try It Yourself (10 mins):** (a) At base speed 66 and a lead of 1,240 or more, how fast is the tide? And at a lead of 400? (b) With tide speed set to 50% in the options, what do those become? (c) Write a test that says "the tide never speeds up when the gap is under 620."
+
+### 26. A Player That's Fun to Move
+
+Build the player second, in an empty room, and don't leave the room until moving around is pleasant with nothing else in it.
+
+The scene is as small as it gets: a `CharacterBody2D` with one box, 28 × 44 pixels. The script brings together Part 2, in an order that matters. Every physics tick:
+
+1. **Count down timers** (stunned, protected after a hit).
+2. **Read the wish**, from keys plus the stick with its dead zone.
+3. **Move the horizontal speed** toward that wish.
+4. **Apply gravity**, heavier when falling, up to a limit.
+5. **Ask the jump assistant** whether to jump now.
+6. **Cut the jump** if the button was just released.
+7. **`move_and_slide()`**, which moves and handles collisions.
+8. **Notice landing** by comparing with the last tick, for squash and sound.
+
+The dials at the top are exported, so they're sliders in the Inspector:
+
+```gdscript
+@export_group("Jump")
+@export var jump_height := 150.0
+@export var time_to_apex := 0.38
+@export var fall_multiplier := 1.6
+@export var jump_cut := 0.45
+@export var max_fall_speed := 900.0
+@export_group("Run")
+@export var run_speed := 330.0
+```
+
+#### The Player Announces, Others Decorate
+
+The script has no idea that sounds or cameras exist. It emits `jumped`, `landed(impact)` and `hurt`, and `world.gd` turns those into noise, shake and captions:
+
+```gdscript
+player.jumped.connect(func() -> void: Sound.play("jump"))
+player.landed.connect(_on_landed)
+player.hurt.connect(_on_hurt)
+```
+
+#### Drawing Without a Sprite
+
+`_draw()` builds Wick from a white outline, an orange box, a visor with two eyes and an antenna. The eyes shift a few pixels toward the direction of travel. It's a tiny touch, and it does two jobs: it shows which way you're facing, and it makes a rectangle look alive.
+
+```gdscript
+# Feet stay planted while the body squashes: scale around the bottom edge.
+draw_set_transform(Vector2(0.0, HALF.y), 0.0, _squash)
+```
+
+Code-drawn art like this is a fine choice for a first game: it's yours, it scales to any size, and it stops you from spending a month on a sprite sheet for a game that might not be fun.
+
+> [!TIP]
+> **Build a playground scene.** One floor, a few ledges at 50, 100 and 145 pixels, one wall. Tune movement there, and keep the scene. You'll come back every time something feels off.
+
+> **Try It Yourself (15 mins):** (a) Why does step 5 come *after* step 4? What would happen to the first tick of a jump if gravity were applied after the launch? (b) Set `air_accel` to 200 and play. Describe it in one sentence, then try 20,000. (c) Set `fall_multiplier` to 1.0. Which famous kind of game does it remind you of?
+
+### 27. A Tower from a Seed
+
+Hand-placing 60 ledges is doable. We'll generate them, because it's a good excuse to use seeds, and because a generator makes re-tuning free: change one number and all three towers update.
+
+#### The Recipe
+
+For each new ledge, going up:
+
+1. **Progress** runs from 0 at the bottom to 1 at the top.
+2. **Width** shrinks from about 260 to about 150 pixels as progress grows.
+3. **Rise** is random, from 90 up to a limit that grows from 100 to 125.
+4. **Gap** is the farthest Wick could possibly jump at that rise, times 65%, times a random amount between 20% and 100%.
+5. **Side** is a coin flip, unless that would run into a wall.
+6. **Extras:** every fourth ledge and the top one get a lamp. From the sixth, every third gets a crab, unless it already has a lamp.
+
+```gdscript
+var rise := rng.randf_range(90.0, lerpf(100.0, 125.0, progress))
+var gap: float = reach.call(rise) * SAFETY * rng.randf_range(0.2, 1.0)
+ledge.center = Vector2(_next_x(rng, ledges[-1], ledge.width, gap), ledges[-1].center.y - rise)
+```
+
+`reach` is the player's own function, passed in. If somebody makes the jump shorter next month, the gaps shrink to match, and the towers remain climbable. **Connect your content to your character's numbers and a whole class of bugs can't happen.**
+
+![Three towers drawn to scale. Black bars are ledges, hollow orange diamonds are lamps and blue crosses are crabs. The first tower is about 1,200 pixels tall, the second about 2,050, the third about 2,840.](figures/towers.svg)
+
+*Figure 19. The three shipped towers, plotted from the generator's own output. Hollow diamonds are lamps, crosses are crabs, and the dotted line is the climb.*
+
+The numbers behind Figure 19:
+
+| Tower | Seed | Ledges | Lamps | Crabs | Height | Tide speed | Tide reaches the top in |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| The Stub | 11 | 12 | 3 | 2 | 1,207 px | 38 px/s | 40 s |
+| Gull Tower | 27 | 20 | 5 | 4 | 2,046 px | 52 px/s | 45 s |
+| The Long Light | 58 | 28 | 7 | 6 | 2,839 px | 66 px/s | 48 s |
+
+*(The last column ignores lamp pauses, which help you, and rubber banding, which doesn't.)*
+
+#### Is It Any Good?
+
+Look at the figure critically. The towers zigzag, always with a jump of similar difficulty, and there are no quiet stretches or signature moments. It's *competent* generation. A hand-made level would have a rhythm: three easy ledges, a scary one, a view. If this game grew, the next step would be hand-designed chunks of five or six ledges, shuffled by seed. That's on the "Later" list, where it can't hurt anybody.
+
+> **Try It Yourself (12 mins):** (a) Wick can cross about 183 pixels at a rise of 100. What's the widest gap the generator will ever make there? (b) Change `SAFETY` to 0.95 and climb. At what point does "hard" become "unfair"? Do the tests still pass? (c) Try ten different seeds for the first tower, choose the most fun one, and explain your choice in one sentence. You've just done curation, which is half the job of procedural design.
+
+### 28. The Tide, the Lamps and the Crabs
+
+Now `world.gd` puts everything together: it asks for a tower, builds bodies for the ledges, places lamps and crabs, and runs the tide.
+
+#### One Tick of the World
+
+```gdscript
+func _physics_process(delta: float) -> void:
+	if _over:
+		return
+	elapsed += delta
+	tide.tick(delta, player.position.y)
+	_follow(delta)
+	var gap := tide.level - (player.position.y + Player.HALF.y)
+	Sound.set_danger(remap(gap, 450.0, 120.0, 0.0, 1.0))
+```
+
+`gap` is the most important number in the game: how far the water is below Wick's feet. It drives the music, the warning, the HUD and the ending. When one number means that much, compute it in one place.
+
+The warning has a small trick worth stealing. It fires when the gap falls below 220, but doesn't *re-arm* until the gap is above 320. With a single threshold, a player hovering around 220 would set it off again and again. Two thresholds with a space between them is called **hysteresis**, and it's how a thermostat avoids clicking all night.
+
+```gdscript
+if gap < 220.0 and not _warned:
+	_warned = true
+	Sound.play("surge", 0.0)
+	caption.emit("[water surging just below]")
+elif gap > 320.0:
+	_warned = false
+```
+
+#### Lamps: a Reward You Need Anyway
+
+When the player touches a lamp, it emits `lit`. The world counts it, calls `tide.calm()`, plays a chime and shows a caption. If it's the great lamp at the top, you win.
+
+Why should a lamp pause the water rather than give points? Points are a promise that something matters. Time *actually* matters here. Whenever you can, reward players in the currency the game already runs on.
+
+#### Crabs: Brain and Body Apart
+
+The crab scene has a `CrabBrain` that decides (it's the state machine from Section 10) and an `Area2D` that moves and draws. The brain receives three facts: elapsed time, where the player is relative to the crab, and whether it's at an edge. It returns a speed. That's why the test for "always warns before charging" needs no crab on any screen.
+
+While warning, the crab does three things at once: it stops, raises its claws, and shows an exclamation mark. Stopping matters most. A sudden pause in something that was moving is very noticeable.
+
+A hit doesn't kill you. It knocks you back, stuns you for a fifth of a second and then protects you for a bit over a second. In this game the real cost of a mistake is *time*, because the water is coming. Keeping to one currency again.
+
+> **Try It Yourself (10 mins):** (a) Name something else in daily life that uses hysteresis. (b) Give the first tower's tide a base speed of 80 in `world.gd`. How many seconds until it reaches the top, ignoring pauses? (c) Make lamps hold the tide for 1 second, then for 6. What happens to the tension in each case?
+
+### 29. Sound, HUD and Options
+
+With the climb working, we add the parts that make it a product and not a demo. They took about as much code as the climb itself. That's normal, and it's the part people forget to plan for.
+
+#### Making Eight Sounds from Nothing
+
+`tools/make_sounds.gd` is a script that runs once, on your computer, and writes WAV files. The jump is a rising tone with a quick fade:
+
+```gdscript
+_save("jump", 0.16, func(t: float) -> float: return _chirp(t, 320.0, 1900.0) * _fade(t, 0.16) * 0.4)
+```
+
+It begins at 320 Hz and climbs by 1,900 Hz per second, so 0.16 seconds later it has reached $320 + 1900 \times 0.16 = 624$ Hz, almost an octave higher. We hear "up," and the character goes up. Landing is a thump at 90 Hz with noise mixed in. The lamp is two bell-like notes, the second entering a moment later. The surge is filtered noise that swells and fades like a wave.
+
+The music is four chords over 32 beats at 90 beats per minute, which comes to $32 \times 60 / 90 = 21.3$ seconds. Each chord swells from silence and back, so there's no click between them or at the loop point. *The "Pro Enough" Guide to Music Theory & Songwriting* explains why those four chords get along.
+
+Generate your files once and ship the results. The players' computers shouldn't have to do it at every launch.
+
+#### A HUD That Only Reads
+
+`hud.gd` has a reference to the world and never changes it. Every frame it writes two short lines. One detail: it says `HOLDING` while a lamp's pause is active, so the rule teaches itself. Text has a dark outline, so it stays legible over pale ledges.
+
+#### Options, Built from Rows
+
+Every options row is a button. Press it and the value moves to its next step. That isn't as fancy as sliders, but it works the same with a mouse, a keyboard and a gamepad, and needs no extra code for any of them:
+
+```gdscript
+_cycle("Tide speed", "tide_assist", [0.0, 0.5, 0.75, 1.0])
+_cycle("Text size", "text_scale", [1.0, 1.5, 2.0])
+_toggle("Reduced motion", "reduced_motion")
+```
+
+At 200% text, the list is taller than the screen. So the page sits in a scrolling container that follows the focus. That was found by *looking* at the largest size, not by reasoning about it. Always test the extremes of your own options.
+
+Remapping has two traps, and the code handles both. If you assign a key that's already in use, it refuses and says what the key does. And while it waits for a key, Escape cancels instead of being bound, so nobody can lock themselves in.
+
+> **Try It Yourself (15 mins):** (a) A tone starts at 500 Hz and slides by −1,000 Hz per second. What's its pitch after 0.2 seconds, and what kind of event would it suit? (b) Add an option that turns off the timer on the HUD, for players who find clocks stressful. You'll need a default in `save_file.gd`, a row in `menu.gd` and a line in `hud.gd`. (c) Which existing test tells you that old saves still load?
+
+### 30. Tests, and a Robot That Plays the Game
+
+Games have a reputation for being impossible to test. Fun can't be tested. Almost everything else can, and a solo developer needs it *more*, because there's nobody else to notice that last Tuesday's fix broke the pause menu.
+
+We use three layers, and one command, `./test.sh`, runs them all in about five seconds. (If your Godot isn't on the path, use `GODOT=/path/to/godot ./test.sh`. On Windows, run the four commands inside the script one by one.)
+
+#### Layer 1: Rules
+
+```text
+ok    jump_numbers
+ok    coyote_and_buffer
+ok    dead_zone
+ok    tide_rules
+      smallest spare distance in 56,000 jumps: 59 px
+ok    towers_are_climbable
+ok    same_seed_same_tower
+ok    crab_warns_before_charging
+ok    saves_survive_anything
+ok    save_round_trip
+ok    every_sound_exists
+68 checks, 0 failed
+```
+
+#### Layer 2: Menus
+
+`flow.gd` opens the real game and presses its way through: start, pause, options, rebind, resume, win, next tower, restart. It confirms that the clock stops while paused, that a taken key is refused, that a win unlocks the next tower, and that the save file on disk agrees. It uses its own save path, so running the tests never touches your best times.
+
+#### Layer 3: a Robot Player
+
+The most fun one. `robot.gd` starts each tower and plays it through the *same input actions you use*. It walks to the point on its ledge nearest the next one, jumps, steers, and repeats. With `--fixed-fps 60`, Godot doesn't wait for real time, so a 24-second climb is over in a blink.
+
+```text
+ok    The Stub        10.23 s  lamps 3/3  crab hits 2
+ok    Gull Tower      24.33 s  lamps 5/5  crab hits 5
+ok    The Long Light  22.33 s  lamps 7/7  crab hits 3
+```
+
+Because the timestep is fixed, those numbers are identical on every run. If a change to the jump turns 10.23 into 14, you'll know that same minute.
+
+#### The Day the Robot Drowned
+
+The robot earned its keep on its first run. It passed the first and third towers and **lost the second**:
+
+```text
+FAIL  Gull Tower       0.00 s  lamps 0/5  crab hits 5
+```
+
+Printing its position twice a second told the story. Near the top, one crab hit knocked it sideways off a narrow ledge. It fell about 920 pixels, eight ledges, before landing on anything. Then it climbed all the way back up to the *same crab*, which did it again, and by then the water had arrived.
+
+No unit test would have caught that. Each rule was doing its job. It was the *combination* that was cruel: strong knockback, narrow ledges near the top, and nothing below to catch you. Three small changes fixed it:
+
+1. Knockback went from 260 px/s sideways to 160, with a shorter stun, so a hit usually leaves you on the same ledge.
+2. Ledges with crabs became 60 pixels wider.
+3. The robot learned to aim for the lamps, as a person would.
+
+One warning. The robot proves the game *can* be won. It says nothing about whether it's *fun*, and it doesn't have your reaction time. A green test run is where human testing begins.
+
+> **Try It Yourself (15 mins):** (a) Run `./test.sh`. (b) Break something on purpose: set `CALM_SECONDS` to 0. Which layer notices? (c) Set the knockback back to `Vector2(260.0, -260.0)` and `CRAB_ROOM` to 0 and run the robot again. What does it report now, and why might it differ from the story above?
+
+### 31. Tuning, Building and Calling It Done
+
+#### Tuning with Numbers and Notes
+
+The robot gives us a floor for each tower's time. Compare it with the tide:
+
+| Tower | Robot's climb | Tide to the top | Ratio |
+| :--- | :--- | :--- | :--- |
+| The Stub | 10.2 s | 40 s | 3.9 |
+| Gull Tower | 24.3 s | 45 s | 1.9 |
+| The Long Light | 22.3 s | 48 s | 2.1 |
+
+Read the ratio as "how many times slower than the robot you may be." The first tower is forgiving, which is what we want. But the second is slightly *tighter* than the third, mostly because the robot walked into five crabs there. That's a flag for human testing: maybe the order is wrong, or maybe people dodge crabs better than a robot that ignores them.
+
+And here's the honest status: **no strangers have played it yet.** These numbers are a hypothesis. Section 35 describes how to find out, and the "done when" line on our page isn't checked off until somebody does. If you try it, you're the playtest.
+
+#### Exporting
+
+An **export** packs your project with a copy of the engine. In the editor, install the **export templates** for your exact Godot version, add a Web preset in the Export window, and export. From the command line:
+
+```bash
+godot --headless --path . --export-release Web build/web/index.html
+```
+
+The result is a folder with an `index.html`, the game's data (about 0.5 MB in our case) and the engine as WebAssembly (about 40 MB, or 10 MB once compressed, as a good web server sends it). The engine is by far the largest part, and it's nearly the same size for a tiny game as for a big one.
+
+You can't just double-click that HTML file, since browsers restrict what local files may load. Serve the folder instead:
+
+```bash
+cd build/web && python3 -m http.server 8000 --bind 127.0.0.1
+```
+
+Then open `http://127.0.0.1:8000`. Things to check in any web build, all of which differ from the editor: Is there sound after the first click? Do saves survive a reload? Does the keyboard work before you click on the game? Does it cope with a small window?
+
+Our preset leaves **threads** off. That's Godot's default for the web, and it means ordinary hosts work without special server headers. It also leaves the tests and tools out of the shipped package.
+
+#### The Finish-Line Checklist
+
+| Check | Done? |
+| :--- | :--- |
+| Can be won and lost, and restarted in one press | |
+| Pauses when the window loses focus | |
+| Every menu works with keyboard only, and with a gamepad only | |
+| Volume sliders reach zero | |
+| Readable in grayscale, and at the largest text size | |
+| No flashing | |
+| Save survives closing, reloading and a deleted file | |
+| Credits and licenses are in the game | |
+| Version number is visible somewhere | |
+| A build made from a *clean copy* of the repository runs | |
+| Someone who isn't you finished it without help | |
+
+The next-to-last catches the classic "works on my machine": a file you forgot to commit.
+
+> **Try It Yourself (20 mins):** (a) Export the game and play it in a browser. (b) Go through the checklist for real. One of the items is *not* satisfied by our project as it stands (besides the last). Find it, and fix it. (c) Give the game to one person, say nothing, and write down the first thing they say out loud.
+
