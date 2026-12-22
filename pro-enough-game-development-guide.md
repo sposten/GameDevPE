@@ -756,3 +756,482 @@ It must have an off switch. Ours is part of *Reduced motion*.
 
 > **Try It Yourself (6 mins):** (a) A hit adds 0.5 trauma. What fraction of full shake is that? How long until it's gone at 1.8 per second? (b) A boulder falls at 600 px/s, and you want to give players 0.7 seconds of warning. How far away must it become visible? (c) Turn the 6.0 in the camera line into 2.0 and then 20.0 and play. Which is worse, and for whom?
 
+## Part 3: Making It Good
+
+### 15. Game Feel: Making a Button Press Satisfying
+
+Two games can have identical rules, and one feels like pushing a shopping cart while the other feels like flying. The difference is **game feel**: how quickly, clearly and pleasantly the game answers your hands.
+
+#### Respond First, Decorate Second
+
+Start with delay. The time from pressing a button to seeing a result includes the controller, your code, the drawing and the display itself. You control only some of it, so don't waste any: act on the very tick the press arrives, and never make the player wait for a wind-up animation unless the wind-up *is* the design. A character that jumps now and stretches while rising feels quick. One that crouches politely for a fifth of a second first feels broken.
+
+#### The Juice Menu
+
+"Juice" is extra feedback per action. Here's a menu, roughly from cheapest up:
+
+| Trick | What it is | In our game |
+| :--- | :--- | :--- |
+| Sound | a small noise for every action | jump, land, lamp, hurt, surge, splash |
+| Squash and stretch | the body deforms with motion | tall when jumping, flat when landing |
+| Particles | dust, sparks, splinters | cut (see Section 24) |
+| Screen shake | the camera jolts on impact | hard landings and crab hits |
+| Hit pause | the world freezes for a few hundredths of a second | cut |
+| Easing | menus and pickups glide, not snap | squash recovery, camera |
+| Rumble | the controller shakes | cut; needs an off switch if added |
+
+Squash is only a few lines. When something happens, set a scale; every frame, ease back to normal:
+
+```gdscript
+_squash = Vector2(1.25, 0.75)                                    # on landing
+_squash = _squash.lerp(Vector2.ONE, 1.0 - exp(-14.0 * delta))    # in _process
+```
+
+Wide *and* short, or tall *and* thin: keeping the area about the same is what makes it look like a body rather than a glitch. And scale around the **feet**, or the character will sink into the floor.
+
+#### Say One Thing at a Time
+
+Juice is seasoning. If every footstep shakes the screen, the boss's landing means nothing. Rank your events by importance and give the biggest reaction to the rarest. Then ask, for each effect: does it tell the player something? The stretch says "you jumped." The caption says "the tide is close." An explosion of confetti on a menu button says nothing.
+
+#### Tune Like a Scientist
+
+1. Expose the numbers (`@export` in Godot) so you can change them while the game runs.
+2. Change **one** at a time.
+3. Make big moves first. Double it, then halve it. If you can't feel the difference between 300 and 310, stop editing the last digit.
+4. Let someone else hold the controller. Your hands have learned to forgive your game.
+
+> **Try It Yourself (12 mins):** In `code/wick/`, (a) comment out both `_squash =` assignments that react to jumping and landing and play. (b) Put them back and mute the sound effects instead. (c) Which removal hurt more? (d) Set the landing shake to trigger at `impact > 100.0`. How long before it annoys you?
+
+### 16. Levels and Difficulty Curves
+
+A level is an argument. It says, "here's something you can do; now here's a situation where it matters."
+
+#### Teach Without a Textbook
+
+Players skip instructions. A sturdier approach has four beats:
+
+1. **Introduce** the idea somewhere safe. A gap with a floor under it.
+2. **Practice** it with a small penalty. The same gap, with a climb back up.
+3. **Twist** it. The gap, plus a crab.
+4. **Test** it for real. Then rest.
+
+The best tutorials are rooms where the only way out is to discover the thing. In *Wick*, the first two ledges are wide and low, the tide starts well below the floor, and there's nothing dangerous until the sixth ledge.
+
+#### The Channel Between Boredom and Panic
+
+Psychologist Mihaly Csikszentmihalyi's idea of **flow** is a useful picture: people get absorbed when a challenge is close to their skill. Too easy is dull, and too hard is stressful. Since skill grows as people play, the challenge has to grow too, but not in a straight line:
+
+![A sawtooth line of challenge rises across a shaded diagonal band. It drops after each peak. Labels mark safe places for new ideas, and peaks that combine and test them. Above the band is frustrating, below is boring.](figures/difficulty.svg)
+
+*Figure 11. Climb, then release. After each test the pressure drops, so the player can feel how much stronger they've become. The curve is an illustration, not a measurement.*
+
+#### Metrics First, Art Last
+
+Before you draw a level, write down your character's numbers. For Wick: jump height 150, flat distance 225, distance onto a ledge 100 higher 183. Then make rules of thumb:
+
+- **Comfortable** jumps use up to about 65% of the maximum.
+- **Hard** ones use up to 85%.
+- **Never** require 100%. That's a coin flip, not a skill.
+
+Build it in gray boxes (a **graybox** or blockout), play it, and move things. Moving a gray box takes seconds. Moving a finished, decorated cathedral takes an afternoon, so you'll be tempted to leave it wrong.
+
+Then guide the eye. Light, contrast, lines and pickups all say "this way." In our tower, each lamp hangs over a ledge you need anyway, so the reward and the route agree.
+
+#### You're the Worst Judge of Difficulty
+
+By the time a level is finished, you've played it 200 times. It *will* be too hard. Aim for what feels slightly too easy to you, then watch new players. And let people change the difficulty while playing, without mocking them for it. An option named "Easy (for babies)" is a joke that costs you a customer.
+
+> **Try It Yourself (15 mins):** On graph paper, use a grid where a jump reaches 3 squares high and 4 across. (a) Design a strip with the four beats above for one idea. (b) Mark every jump with the percentage of the maximum it uses. (c) Give it to a friend with a coin to push along as the "player" and stay silent. Where did they hesitate?
+
+### 17. Enemy Brains: Steering, Pathfinding and Behavior Trees
+
+Game AI isn't about being smart. It's about being **interesting and readable**. A guard who always finds you is realistic, and no fun. A guard who says "What was that noise?" out loud, walks to the wrong spot and gives you three seconds is terrific design.
+
+#### Layer 1: Steering
+
+Steering answers "which way do I push right now?" The simplest rule is *seek*: want to go straight at the target at full speed, and push toward that wish. It has a flaw. It arrives at full speed, overshoots, and swings back again and again. *Arrive* lowers the wanted speed inside a slowing radius:
+
+```gdscript
+static func arrive(position: Vector2, velocity: Vector2, target: Vector2, slow_radius := 120.0) -> Vector2:
+	var offset := target - position
+	var speed := MAX_SPEED * minf(1.0, offset.length() / slow_radius)
+	return (offset.normalized() * speed - velocity).limit_length(MAX_FORCE * DT)
+```
+
+```text
+seek    farthest x 450, after 6 s at x 363 moving 100 px/s
+arrive  farthest x 400, after 6 s at x 400 moving 0 px/s
+```
+
+![Position against time. The dashed orange seek line swings above and below the target at 400. The solid blue arrive line eases onto it.](figures/steering.svg)
+
+*Figure 12. Two steering rules with the same top speed and the same strength.*
+
+Add rules together for richer motion: seek the player *plus* push away from neighbors gives a swarm that doesn't clump into one blob. Craig Reynolds described this family of behaviors, and his "boids" flocking model from the 1980s is still in use.
+
+#### Layer 2: Pathfinding
+
+Steering alone walks into the first dead end. **Pathfinding** plans around walls. The standard tool is **A\*** ("A star"), which explores outward from the start but prefers squares that seem closer to the goal. It ranks each square by the cost so far plus a guess of what remains. If the guess never exceeds the truth, the path found is the shortest. Godot has it built in, and `code/lab/grid_path.gd` uses it on a small map:
+
+```gdscript
+var grid := AStarGrid2D.new()
+grid.region = Rect2i(0, 0, MAP[0].length(), MAP.size())
+grid.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_NEVER
+grid.update()  # call this before marking walls: it clears them
+```
+
+```text
+Sooo#....
+.##o#.##.
+.#oo#.#..
+.#o##.#.#
+.#ooooooG
+14 steps
+```
+
+`#` is a wall and `o` is the route. For open worlds that aren't grids, engines use a **navigation mesh**: a simplified floor plan of walkable areas (Godot's `NavigationRegion2D` and `3D`). *The "Pro Enough" Guide to Algorithms & Data Structures* takes A\* apart properly.
+
+Don't re-plan every frame for every enemy. A few times per second is plenty, and staggering them spreads out the cost.
+
+#### Layer 3: Decisions
+
+The state machine from Section 10 carries you a long way. When a character has many behaviors with priorities, a **behavior tree** is tidier. Two kinds of branch do most of the work:
+
+- A **selector** tries its children in order until one doesn't fail. Read it as "or else."
+- A **sequence** runs its children in order until one doesn't succeed. Read it as "and then."
+
+```mermaid
+flowchart TD
+    R["Selector: first that works"] --> A["Sequence"]
+    R --> B["Sequence"]
+    R --> C["Sequence"]
+    R --> D["Patrol"]
+    A --> A1["Hurt?"]
+    A --> A2["Retreat"]
+    B --> B1["Sees player?"]
+    B --> B2["Chase"]
+    C --> C1["Heard a noise?"]
+    C --> C2["Investigate"]
+```
+
+*Figure 13. A guard's brain, read left to right by priority. Adding a behavior means adding a branch, not rewiring arrows between states.*
+
+`code/lab/tree.gd` builds this tree in about 40 lines. Given facts for four situations (nothing going on; a noise; a noise and a sighting; all that while hurt), it prints `patrol`, `investigate`, `chase` and `retreat`.
+
+#### Be Fair
+
+- **Telegraph.** Every attack needs a warning you can see or hear. The crab raises its claws and shows an exclamation mark for 0.45 seconds before charging.
+- **Give enemies human limits:** a view distance, a reaction delay, some aiming error.
+- **Let them fail on purpose.** Many action games quietly limit how many enemies attack at once. Players call it "good AI."
+
+> **Try It Yourself (12 mins):** (a) In the map above, open a gap by changing the wall at row 1, column 4 (counting from 0) to `.`, and predict the new number of steps. Then run it. (b) Add a "low on ammo → reload" branch to the behavior tree. Where in the order should it go, and why? (c) What would the crab feel like with a warning of 0.1 seconds? Try it in `crab_brain.gd`.
+
+### 18. Procedural Generation and Seeds
+
+**Procedural generation** means content made by rules plus randomness. It can give endless variety from a small team. It can also give endless *sameness*: ten thousand caves that are all the same cave. Generation is a multiplier. If one hand-made piece isn't interesting, a million arrangements of it won't be.
+
+#### Seeds: Repeatable Randomness
+
+Computers use **pseudo-random** generators: a formula that produces a list of numbers that look random, starting from a **seed**. Same seed, same list, same level. This one fact gives you:
+
+- **Shareable levels:** "try seed 58."
+- **Daily challenges:** use today's date as the seed, and everyone gets the same tower.
+- **Tiny saves:** store the seed instead of the map.
+- **Bug reports you can reproduce.** This is the best one.
+
+Make your *own* generator object for the level, separate from the one that jiggles the camera:
+
+```gdscript
+var rng := RandomNumberGenerator.new()
+rng.seed = tower_seed
+var rise := rng.randf_range(90.0, 125.0)
+```
+
+If the camera shake and the level share a generator, then a player who lands harder gets a different map. That's a maddening bug, and it's why lists should be shuffled with your generator too, because `Array.shuffle()` uses the global one.
+
+> [!CAUTION]
+> **A seed is only a promise within one version.** Godot's documentation calls the exact algorithm an implementation detail that you shouldn't depend on, and any change to *your* generator also changes every level it makes. If old seeds have to live forever, save the finished level, or stamp seeds with a generator version.
+
+#### Generate, Then Check
+
+A generator that makes impossible levels 1% of the time ships broken levels to 1% of players. Two defenses:
+
+1. **Build within known limits.** Our tower asks the jump formula how far Wick can go, and never uses more than 65% of it.
+2. **Test thousands.** Our test builds 2,000 towers, 56,000 jumps in all, and measures each. The tightest leaves 59 pixels to spare.
+
+When rules can't guarantee success, generate a level, test it with a solver, and throw it away if it fails.
+
+#### Random Isn't Fair
+
+Players have strong opinions about luck. At a 25% chance, ten misses in a row happens to about 1 player in 18 ($0.75^{10} \approx 0.056$), and that player is certain your game is rigged. A **shuffle bag** fixes this: put one of each result in a bag, draw until it's empty, refill. `code/lab/bag.gd` measures the longest wait for one item out of four, over 10,000 draws:
+
+```text
+pure random: longest wait 28 draws
+shuffle bag: longest wait 7 draws
+```
+
+Seven is the worst possible: first out of one bag, last out of the next. *The "Pro Enough" Guide to Statistics & Probability* has more on streaks.
+
+#### Other Useful Tools
+
+- **Noise** (Godot's `FastNoiseLite`) gives smooth randomness for hills, clouds and caves.
+- **Hand-made chunks, shuffled:** build 30 good rooms and string them together. This is how a lot of loved games do it, because humans are good at making rooms.
+- **Weighted tables:** common, uncommon, rare.
+
+> **Try It Yourself (10 mins):** (a) With a shuffle bag of 6 items, what's the longest possible wait for a particular one? (b) At a 10% drop chance, what fraction of players get nothing in 20 tries? (c) In `world.gd`, change the first tower's seed to your birthday as a number, and play it. Then change it back and confirm the old tower returns.
+
+### 19. Animation
+
+Animation tells the player what's happening before they've finished reading the scene. In a game, clarity beats beauty.
+
+#### Three Ways to Move a Picture
+
+| Way | What it is | In Godot | Good for |
+| :--- | :--- | :--- | :--- |
+| **Frame by frame** | a series of drawings | `AnimatedSprite2D` | pixel art, small characters |
+| **Keyframed** | you set values at moments, and the engine fills in | `AnimationPlayer` | doors, cutscenes, limbs, 3D |
+| **By code** | math moves it | `Tween`, or your own | menus, bouncing, anything that reacts |
+
+*Wick* is entirely the third kind. There isn't an image file in the game except its icon; every shape is drawn by a few lines in `_draw()`.
+
+A **tween** ("in-between") glides a property from one value to another:
+
+```gdscript
+var tween := create_tween()
+tween.set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+tween.tween_property(self, "scale", Vector2.ONE, 0.25).from(Vector2.ZERO)
+```
+
+That pops something onto the screen with a small overshoot. `EASE_OUT` starts fast and settles gently, which suits things that arrive. `EASE_IN` starts slowly, which suits things that leave.
+
+#### The Principles That Matter Most
+
+Animators have a famous list of twelve principles, worked out at Disney. For games, four carry most of the weight:
+
+- **Anticipation:** a small motion before the big one. For enemies it's fairness (the warning). For the player, keep it nearly zero, since it feels like lag.
+- **Squash and stretch:** weight and life.
+- **Follow-through:** hair, capes and antennas arrive late.
+- **Timing:** fast is light, slow is heavy.
+
+Then check the **silhouette**. Fill your character in solid black: can you still tell running from jumping? If not, no amount of shading will help.
+
+#### Let Gameplay Lead
+
+Animation should *follow* the game's state, not control it. If "the attack ends when the animation ends" and an artist trims two frames, you've changed the balance by accident. Keep the timing in the rules and have the animation match it. The usual exception is footstep sounds, which should be triggered by animation frames so that they line up.
+
+Engines blend animations for you with state machines (Godot's `AnimationTree`, Unity's Animator). *The "Pro Enough" Guide to 3D Modeling* outlines rigs, and *The "Pro Enough" Guide to 3D Math & Transformations* shows how bones move a mesh.
+
+> **Try It Yourself (10 mins):** (a) Which easing for a dialog box appearing, and which for one leaving? (b) Make the title in `ui/menu.gd` pop in with the tween above. (c) Then make it respect *Reduced motion*. How long did (c) take compared with (b)?
+
+### 20. Audio: Sound, Buses and Music That Doesn't Get Annoying
+
+Mute a good game and it goes flat. Sound arrives faster than sight, works when you're looking elsewhere, and costs very little screen space. It's also where beginners leave the most quality on the table.
+
+#### Buses: a Mixing Desk in Miniature
+
+Never send sounds straight to the output. Route them through **buses**, named channels that you can turn up, down or treat with effects as a group:
+
+```mermaid
+flowchart LR
+    J["Jump, land, lamp"] --> S["SFX bus"]
+    M["Two music layers"] --> U["Music bus"]
+    S --> X["Master"]
+    U --> X
+    X --> O["Speakers"]
+```
+
+*Figure 14. Two buses are enough to give players separate volume sliders, which is the minimum. Games with speech need a third.*
+
+Loudness is measured in **decibels (dB)**, a ratio scale. In digital audio, 0 dB is the loudest possible and everything else is negative. Halving the signal is about −6 dB. A slider from 0 to 1 therefore needs converting: `linear_to_db(0.5)` gives −6.02.
+
+#### Sounds You'll Hear 500 Times
+
+- **Vary the pitch** a little on every play. Ours moves by up to 6%, and the machine-gun effect disappears.
+- **Use a few voices** in rotation, so a new jump doesn't cut off the last one. We use six.
+- **Keep frequent sounds quiet and short.** The jump is 0.16 seconds. Rare events can be bigger.
+- **Leave gaps** in the frequency range. If the music and every effect live in the same low rumble, all of it turns to mud. *The "Pro Enough" Guide to Recording, Mixing & Spatial Audio* covers this properly.
+
+#### Music That Doesn't Wear Out
+
+The player will hear your loop far more often than you'd ever put on a song. What helps:
+
+- **Make it longer than you think, or simpler.** A catchy 15-second hook becomes torture. Sparse, slow music lasts.
+- **Hide the seam.** Loop on a bar line, with no click, and with nothing dramatic right at the join.
+- **Use layers.** Play several synchronized tracks and fade them with the action. Ours are a calm layer (soft chords and plucks) and a tense one (a pulsing bass). Both start together and stay in step; only the volume of the second changes:
+
+```gdscript
+func _process(delta: float) -> void:
+	var goal := linear_to_db(maxf(_danger, 0.001))
+	_tense.volume_db = lerpf(_tense.volume_db, goal, 1.0 - exp(-3.0 * delta))
+```
+
+- **Allow silence.** It makes the next sound matter.
+- **Always include a music slider that goes to zero.** Many people play with their own music on.
+
+#### Practical Traps
+
+- Browsers block sound until the player clicks or presses a key, so start your music on "Play," not on the title screen.
+- Godot's web builds play sounds as *samples* by default, and bus effects such as reverb don't work that way. Test the web build with your ears.
+- Phones have a silent switch. A game should normally respect it.
+
+Where do sounds come from? Record your kitchen, use CC0 libraries, or synthesize them. `tools/make_sounds.gd` writes all eight of our files from sine waves and noise, in under a second.
+
+> **Try It Yourself (12 mins):** (a) What's a quarter of full signal in dB? (b) In `tools/make_sounds.gd`, change the jump's slide from 1900 to −600, rerun the tool (then import again), and play. Does the jump still *read* as going up? (c) Set `spread` to 0 in `Sound.play` and jump 30 times.
+
+### 21. Interfaces and Menus
+
+A player meets your menus before your game. Menus are also where most of the "small stuff" from Section 3 hides.
+
+#### The Screens You Need
+
+```mermaid
+stateDiagram-v2
+    [*] --> Title
+    Title --> Playing: choose a tower
+    Playing --> Paused: Esc, or window loses focus
+    Paused --> Playing: resume
+    Playing --> Result: win or lose
+    Result --> Playing: again
+    Result --> Title: quit
+    Paused --> Title: quit
+```
+
+*Figure 15. Our game's whole flow. Options opens from both Title and Paused, and returns to whichever sent it.*
+
+Three habits separate good menus from annoying ones:
+
+1. **Get to the fun quickly.** Count the presses from launch to playing. Ours takes one.
+2. **Restart instantly.** After a failure, one button and no loading. If trying again is slow, people stop trying.
+3. **Pause when the window loses focus.** Someone's phone is ringing.
+
+#### HUD: Show Less
+
+The **heads-up display (HUD)** is what's drawn over the game. For each item ask: does the player need this *now*? Health only matters when it changes. Ours has three facts (lamps, time, distance to the tide) and one line of captions.
+
+The HUD should *read* the world and never change it. That way the game runs without it, which is how our robot tests work.
+
+#### Build for Every Input
+
+Menus must work with a mouse, a keyboard, a controller and a finger. Godot's containers handle layout, and its focus system handles keyboards and pads, but only if something **has** focus when the screen opens. Forgetting to call `grab_focus()` on the first button is why so many PC games ignore a controller on the title screen.
+
+- Always show which item is selected, with an outline or marker as well as color.
+- Give every screen a way back.
+- On touch screens, make targets large. Apple's guidance is at least 44 × 44 points.
+- Ask for confirmation only for things that can't be undone, such as deleting a save.
+
+#### Plan for Other Languages
+
+If you might ever translate the game, put all text in one table from the start, don't build sentences by gluing words together, and leave room: German is often noticeably longer than English. Fonts need the right characters, too.
+
+> **Try It Yourself (8 mins):** (a) Open three games you own and count presses from launch to playing. (b) Unplug your mouse and try to change the volume in each. (c) In our game, what happens if you press Esc on the result screen? Look at `main.gd` and decide whether you'd change it.
+
+### 22. Saves and Versioning
+
+Losing a player's progress is the one bug they'll never forgive. Saving looks trivial, and it's where software meets power cuts, full disks and your own future changes.
+
+#### What to Save
+
+Save **facts, not things.** Don't dump every object in memory. Write down the few facts that let you rebuild: which towers are unlocked, best times, options. For a bigger game: the seed, the player's position, the list of opened chests.
+
+Put it in the folder your operating system intends for it. In Godot that's any path starting with `user://`, which works on every platform, the web included (there it's kept in the browser's storage, so clearing site data clears the save).
+
+```json
+{
+	"version": 2,
+	"best_ms": {"0": 41250},
+	"unlocked": 2,
+	"reduced_motion": false
+}
+```
+
+Times are stored as whole milliseconds. Integers compare exactly, and nobody argues about the fourteenth decimal.
+
+#### The Version Number Is the Whole Trick
+
+You *will* change the format after people have saves. Put a `version` in the file on day one, and write one small upgrade step per version:
+
+```mermaid
+flowchart LR
+    F["File on disk"] --> P{"Parses?"}
+    P -- "no" --> N["Use defaults"]
+    P -- "yes" --> V["Upgrade 1 to 2, 2 to 3, ..."]
+    V --> C["Check types and ranges"]
+    C --> G["Play"]
+```
+
+*Figure 16. Loading a save. Old files walk up the stairs one step at a time, so you never write a 1-to-7 converter.*
+
+```gdscript
+if version < 2:
+	# Version 1 kept one best time, in seconds, for tower 0 only.
+	if data.has("best_time"):
+		data["best_ms"] = {"0": int(round(float(data["best_time"]) * 1000.0))}
+		data.erase("best_time")
+	version = 2
+```
+
+#### Don't Trust, and Don't Half-Write
+
+- **Check everything you read.** Files get damaged, and players edit them. Missing keys take defaults, wrong types are ignored, and numbers are clamped to sensible ranges.
+- **Write to a temporary file, then rename it.** If the power fails halfway through, the old save is still there:
+
+```gdscript
+var file := FileAccess.open(temporary, FileAccess.WRITE)
+var stored := file.store_string(JSON.stringify(data, "\t"))
+file.close()
+return stored and DirAccess.rename_absolute(temporary, path) == OK
+```
+
+- **Save at calm moments**, when a level ends or an option changes, not 60 times a second.
+- **Never load saves with anything that can run code.** Godot's resource files and Python's `pickle` can both carry scripts. Plain data formats such as JSON can't.
+
+One surprise: JSON has a single kind of number, so Godot reads `1` back as `1.0`. Our loader treats whole and decimal numbers as the same kind, and converts where it matters.
+
+> **Try It Yourself (10 mins):** (a) Write version 3 of our save: `music` and `sfx` move inside a dictionary called `volume`. Write the upgrade step. (b) Which test in `tests/tests.gd` would you copy to prove it works? (c) What should the game do if a file says version 9, from a newer build?
+
+### 23. Accessibility: More People Can Play
+
+Accessibility isn't a favor to a tiny group. It covers people with permanent disabilities, a broken wrist, a sleeping baby in the room, a sunny window or a thirty-year-old television. Most of it is cheap when planned early and painful when bolted on.
+
+#### Never Color Alone
+
+About 1 in 12 men and 1 in 200 women have some form of color vision deficiency, and red against green is the most common trouble. The rule is simple: **anything color says, something else says too.** A shape, a label, a pattern, a position, a sound.
+
+In our game an unlit lamp is a *hollow* diamond and a lit one is *solid with rays*. The tide has a white crest and dashes, and the HUD says "CLOSE!" in words.
+
+![The game mid-climb. An orange robot jumps between pale ledges on a dark blue tower. A lit lamp below is a solid diamond with rays, and an unlit lamp above is a hollow diamond. A white crab with raised claws waits on a ledge. The caption reads: crab snaps.](figures/wick-climb.png)
+
+*Figure 17. A frame from the web build. Try imagining it in gray: every object still reads.*
+
+Test it: switch your screen to grayscale (every major operating system has the option in its accessibility settings) and play for a minute. Anything you can't tell apart needs a second cue.
+
+#### The Short List
+
+| Feature | Why | In our game |
+| :--- | :--- | :--- |
+| **Remappable controls** | hands differ, keyboards differ | yes, for moving and jumping |
+| **Subtitles and captions** | deaf players, noisy rooms | captions for the sounds that matter |
+| **Readable text** | small screens, low vision | base 26 px, up to 200% |
+| **Reduced motion** | vestibular disorders, migraines | stops shake and waves |
+| **Separate volumes** | hearing aids, focus | music and effects |
+| **Adjustable challenge** | reaction time, learning, tiredness | tide at 100, 75, 50 or 0% |
+| **No button mashing or long holds** | pain, limited strength | none required |
+| **Pause anytime** | life | yes |
+
+For text size, Microsoft's Xbox Accessibility Guidelines are concrete: at 1080p, at least 26 pixels on a console and 18 on a PC, scalable to 200%. For contrast, the web's WCAG standard asks for at least 4.5:1 for normal text.
+
+#### Flashing Can Hurt People
+
+Some people have seizures triggered by flashing light. This one isn't about preference. The widely used WCAG threshold: **nothing should flash more than three times in any one second**, unless the flashing area is small (its limit works out to a quarter of a 10-degree circle of vision) or the change in brightness is slight. Saturated red is especially risky, and has its own, stricter test.
+
+Practical rules: no strobes, ever. Use a single soft pulse for an explosion. Don't show invincibility by blinking the character; that's an old habit worth dropping. Wick gets a steady white ring instead. If you must have intense effects, test them with a photosensitivity analysis tool, add a warning, and add an off switch. A warning alone isn't a fix.
+
+#### Assist Modes Don't Ruin Anything
+
+"But then it's too easy!" For whom? The tide-speed option doesn't change the game of anybody who leaves it alone. State your intended experience, then trust adults to choose. And don't lock endings or insult people for using it.
+
+> [!TIP]
+> **Where to look things up:** the free *Game Accessibility Guidelines* site sorts its advice into basic, intermediate and advanced. Do all the basic ones and you're ahead of a lot of commercial games.
+
+> **Try It Yourself (15 mins):** (a) Play our game in grayscale, then with the sound off, then with only one hand. Write down the first thing that goes wrong in each. (b) Set tide speed to 0% and climb. Is there still a game in it for somebody? (c) A warning light blinks on for 0.1 seconds and off for 0.1. How many flashes per second is that, and does it pass?
+
