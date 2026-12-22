@@ -2068,3 +2068,429 @@ If it still isn't fun after a few honest rounds, you may stop. Write the postmor
 
 > **Try It Yourself (10 mins):** Match each report to a likely cause and a first check. (a) "On my friend's 144 Hz monitor the enemies are super quick." (b) "The door sound plays 60 times a second." (c) "It worked on Windows, but the Linux build can't find `Player.PNG`." (d) "I finished it, and I can't say why I'd play again."
 
+## Appendix A: The "Pro Enough" Game Development Cheat Sheet
+
+#### Formulas and Numbers
+
+| You want | Use | Note |
+| :--- | :--- | :--- |
+| Move at a steady speed | `position += velocity * delta` | rates get `delta`, one-time events don't |
+| Smooth following | `lerpf(a, b, 1.0 - exp(-k * delta))` | bigger `k` is snappier; same at any frame rate |
+| Launch speed for a jump | $v = 2h/t$ | $h$ height, $t$ time to the top |
+| Gravity for a jump | $g = 2h/t^2$ | multiply by 1.5 to 2 when falling |
+| Interpolated drawing | previous + (current − previous) × leftover / step | about one tick late, and smooth |
+| Dead zone | (length − inner) / (outer − inner), clamped to 0–1 | keep the direction |
+| Frame budget | 1000 / fps | 60 fps: 16.7 ms; 30: 33.3; 120: 8.3 |
+| Fastest thing that can't tunnel | (object + wall thickness) × ticks per second | only when not sweeping |
+| Slider to decibels | `linear_to_db(x)` | half is about −6 dB |
+| Longest wait in a shuffle bag of $n$ | $2n - 1$ | 7 for four items |
+
+#### Good Starting Values
+
+| Thing | Start with | Then |
+| :--- | :--- | :--- |
+| Physics rate | 60 per second | leave it alone unless you have a reason |
+| Coyote time, jump buffer | 0.10 s, 0.12 s | feel it with new players |
+| Dead zone | 0.2 inner, 0.95 outer | let players adjust it |
+| Jump distance used by a level | up to 65% comfortable, 85% hard | never 100% |
+| Enemy warning | 0.4 to 0.6 s | shorter as skill grows |
+| Pitch variation on repeated sounds | about ±5% | |
+| Text at 1080p | 26 px on a TV, 18 px on a PC | scalable to 200% |
+| Flashes | at most 3 in any second | none is better |
+| Restart after failing | under 2 seconds | |
+
+#### Godot: What to Reach For
+
+| Job | Tool |
+| :--- | :--- |
+| Player or enemy you control | `CharacterBody2D`, `move_and_slide()` |
+| Crates, balls, debris | `RigidBody2D` |
+| Pickups, triggers, hurt zones | `Area2D`, the `body_entered` signal |
+| Rules and movement | `_physics_process(delta)` |
+| Display and decoration | `_process(delta)` |
+| Tell others something happened | `signal`, `emit()`, `connect()` |
+| Settings and sound for the whole game | an autoload |
+| Move something from A to B nicely | `create_tween()` |
+| Paths on a grid | `AStarGrid2D` |
+| Smooth randomness | `FastNoiseLite` |
+| Repeatable randomness | your own `RandomNumberGenerator` with a `seed` |
+| Save location | `user://` |
+| Tiles | `TileMapLayer` |
+| Remove something safely | `queue_free()` |
+
+#### Commands
+
+| Job | Command |
+| :--- | :--- |
+| Version | `godot --version` |
+| Import a fresh copy | `godot --headless --path . --import` |
+| Run a script with no window | `godot --headless --path . -s file.gd` |
+| Run a test scene as fast as possible | `godot --headless --fixed-fps 60 --path . res://tests/robot.tscn` |
+| All of Wick's tests | `./test.sh` |
+| Export for the web | `godot --headless --path . --export-release Web build/web/index.html` |
+| Try the web build | `python3 -m http.server 8000 --bind 127.0.0.1` in the build folder |
+
+#### Before You Add a Feature
+
+| Ask | If the answer is no |
+| :--- | :--- |
+| Does it make the core verb better? | put it on the Later list |
+| Will it work with everything that exists? | multiply the cost, then decide |
+| Could I remove something instead? | try that first |
+| Would I notice if it were missing? | you've saved a week |
+
+## Appendix B: The "Pro Enough" Glossary
+
+### A
+
+- **A\* (A star):** a pathfinding method that searches from the start but favors squares that look closer to the goal.
+- **Accessibility:** designing so that people with different bodies, senses, minds and situations can play.
+- **Actor:** Unreal's name for a thing placed in a level; loosely, any game character or object.
+- **Analytics:** data collected about how people play. Brings privacy duties.
+- **Anticipation:** a small motion that prepares the eye for a bigger one.
+- **Area2D:** the Godot node that detects overlaps without blocking anything.
+- **Arrive:** a steering rule that slows down near the target.
+- **Asset:** any non-code ingredient: pictures, models, sounds, fonts.
+- **Autoload:** a Godot script or scene loaded at startup and reachable everywhere by name.
+
+### B
+
+- **Base resolution:** the screen size you design for, before the engine scales it.
+- **Behavior tree:** a decision structure made of selectors, sequences and actions, read by priority.
+- **Bevy:** an open-source game engine for the Rust language.
+- **Blueprint:** Unreal's visual, node-based programming system.
+- **Boids:** Craig Reynolds's flocking model built from simple steering rules.
+- **Buffering (jump):** remembering a button pressed slightly too early.
+- **Build:** a packaged version of a game that runs without the editor.
+- **Bus (audio):** a named channel that groups sounds for volume and effects.
+
+### C
+
+- **CC0, CC BY, CC BY-SA, CC BY-NC:** Creative Commons licenses: no conditions; credit; credit and share alike; credit and non-commercial only.
+- **CCD (Continuous Collision Detection):** checking the path of a moving object instead of only its end point.
+- **CERO:** Japan's age-rating organization for games.
+- **CharacterBody2D:** a Godot body that your code moves directly, with collision handling.
+- **Client:** the player's side of an online game.
+- **Client-side prediction:** moving your own character at once, before the server confirms.
+- **Compatibility renderer:** Godot's most widely supported drawing mode, and the only one for the web.
+- **Component:** a reusable part attached to a game object.
+- **Construct:** a commercial browser-based 2D engine that needs little code.
+- **COPPA (Children's Online Privacy Protection Act):** the US law about collecting data from children under 13.
+- **Core loop:** the sequence of actions that a player repeats most.
+- **Coyote time:** a short grace period for jumping after leaving a ledge.
+- **CPU:** the general-purpose processor that runs rules and scripts.
+- **Crunch:** long periods of overtime before a deadline.
+
+### D
+
+- **Dark pattern:** a design that tricks or pressures people against their own interest.
+- **Dead zone:** the range of small stick movements that a game ignores; also a region where a camera doesn't move.
+- **Decibel (dB):** a ratio scale for loudness. In digital audio, 0 is the maximum.
+- **Defold:** a free engine that's strong in 2D and mobile games.
+- **Delta (time):** seconds since the last frame or tick.
+- **Draw call:** one instruction from the CPU telling the GPU to draw something.
+
+### E
+
+- **Easing:** changing speed over the course of a motion, so it starts or ends gently.
+- **Engine:** the reusable foundation of a game: drawing, sound, input, physics, tools.
+- **Enum:** a named list of possible values, handy for states.
+- **ESRB (Entertainment Software Rating Board):** the age-rating organization for North America.
+- **Export:** turning a project into something that runs on its own.
+- **Export template:** the prebuilt copy of Godot that gets packed with your game.
+
+### F
+
+- **Feature freeze:** the date after which you only fix and polish.
+- **Finite state machine (FSM):** a system that's in exactly one state at a time, with defined ways to change.
+- **Fixed timestep:** simulating in equal steps, whatever the drawing rate.
+- **Flow:** absorption that comes when challenge and skill are well matched.
+- **Frame:** one drawn picture; also one lap of the game loop.
+- **FPS (frames per second):** how many frames are drawn each second.
+- **FTC (Federal Trade Commission):** the US consumer-protection agency.
+
+### G
+
+- **Game feel:** how responsive and pleasant control is, moment to moment.
+- **Game jam:** an event for making a game in a short, fixed time.
+- **Game loop:** the endless cycle of input, update and draw.
+- **GameMaker:** a commercial engine focused on 2D. Its language is **GML**.
+- **GDPR (General Data Protection Regulation):** the European Union's privacy law.
+- **GDScript:** Godot's own programming language.
+- **Git, Git LFS:** version control, and its extension for large files.
+- **Godot:** the free, open-source engine used in this guide.
+- **GPL:** a software license that requires derived programs to be shared under the same terms.
+- **GPU:** the processor that draws.
+- **Graybox:** a level made of plain blocks for testing before any art. Also called a blockout.
+
+### H
+
+- **Hit pause:** a very short freeze on impact to add weight.
+- **HUD (heads-up display):** information drawn over the game.
+- **Hysteresis:** using different thresholds for switching on and off, to prevent flickering.
+
+### I
+
+- **IARC (International Age Rating Coalition):** one questionnaire that produces ratings for many regions through participating stores.
+- **Input Map:** Godot's table that links actions to keys and buttons.
+- **Interpolation:** calculating values in between; here, drawing between two ticks.
+- **itch.io:** an open store and community popular with small developers and jams.
+
+### J
+
+- **JSON:** a plain-text data format, used here for saves.
+- **Juice:** extra feedback that makes actions satisfying.
+
+### K
+
+- **Kenney:** a maker of large CC0 asset packs.
+- **Keyframe:** a value set at a moment in time, with the engine filling in the rest.
+
+### L
+
+- **Latency:** delay between a cause and its visible effect.
+- **Layer and mask:** what a physics object is, and what it looks for.
+- **Lerp (linear interpolation):** moving a fraction of the way from one value to another.
+- **Loot box:** a purchase whose contents are random and revealed after payment.
+- **LÖVE:** a free library for making 2D games in Lua.
+- **LTS (long-term support):** a release that gets fixes for an extended period.
+
+### M
+
+- **MIT license:** a permissive open-source license that asks you to keep its notice.
+- **Mix:** the balance of all sounds in a game.
+- **Moderation:** handling harmful behavior and content from players.
+
+### N
+
+- **Navigation mesh:** a simplified map of the places where characters can walk.
+- **Node:** the basic building block in Godot.
+- **Noise:** smooth, natural-looking randomness.
+- **Normalize:** make a vector's length 1, keeping its direction.
+
+### O
+
+- **Observer pattern:** objects announce events, and others subscribe. Godot's signals are an example.
+- **One-way platform:** a platform that you can jump through from below.
+- **OpenGameArt, Freesound:** libraries of shared art and sound, with varying licenses.
+
+### P
+
+- **PEGI (Pan European Game Information):** the age-rating system used in much of Europe.
+- **Perforce:** version control common in studios with very large files.
+- **Phaser:** a JavaScript library for 2D web games.
+- **Photosensitivity:** having seizures or other harm triggered by flashing light or patterns.
+- **Physics tick:** one fixed step of the simulation.
+- **Playtest:** watching people play in order to learn.
+- **Pooling:** reusing objects instead of creating and destroying them.
+- **Postmortem:** a short written review after a project ends.
+- **Procedural generation:** making content from rules and randomness.
+- **Profiler:** a tool that shows where time goes.
+- **Prototype:** a quick, rough version made to answer a question.
+- **Pseudo-random:** random-looking, but fully determined by a seed.
+
+### R
+
+- **raylib:** a small, free C library for making games.
+- **Raycast:** checking what a straight line hits.
+- **Ren'Py:** a free engine for visual novels.
+- **RigidBody2D:** a Godot body moved by the physics engine.
+- **Rollback:** rewinding and replaying the simulation when a guess about an online opponent was wrong.
+- **RPG Maker:** a commercial tool for classic role-playing games.
+- **Royalty:** a share of revenue paid to a licensor, such as an engine maker.
+- **Rubber banding:** quietly adjusting difficulty to keep a contest close.
+
+### S
+
+- **Scene:** a saved branch of nodes in Godot.
+- **Scope:** how much you've decided to build.
+- **Seed:** the starting number for pseudo-random generation.
+- **Seek:** a steering rule that heads for a target at full speed.
+- **Selector, sequence:** behavior-tree branches meaning "or else" and "and then."
+- **Server:** the computer that holds the official state of an online game.
+- **Shuffle bag:** drawing without replacement so that streaks are limited.
+- **Signal:** Godot's event system.
+- **Silhouette:** a character's outline, which should be readable by itself.
+- **SIL Open Font License:** a common license that lets fonts be bundled with software.
+- **Spiral of death:** when catching up on missed steps takes so long that more are missed.
+- **Squash and stretch:** deforming a body to show weight and speed.
+- **StaticBody2D:** a Godot body that doesn't move by itself.
+- **Steam, Steamworks:** Valve's PC game store, and its tools for developers.
+- **Steering:** moment-to-moment rules for movement.
+
+### T
+
+- **Telegraph:** a warning before an attack.
+- **Three.js:** a JavaScript library for 3D on the web.
+- **Trauma:** a 0-to-1 value that drives screen shake.
+- **Tunneling:** passing through a thin object between two ticks.
+- **Tween:** an animation from one value to another over time.
+
+### U
+
+- **UID:** a stable identifier that Godot gives to files, so links survive renaming.
+- **Unity:** a widely used commercial engine programmed in C#.
+- **Unreal Engine:** Epic's engine, known for high-end 3D.
+- **USK:** Germany's age-rating organization for games.
+
+### V
+
+- **Vector:** a direction with a length.
+- **Vertical slice:** a small part of a game finished to full quality.
+
+### W
+
+- **WCAG (Web Content Accessibility Guidelines):** the web's accessibility standard, including limits on flashing and contrast.
+- **WebAssembly, WebGL:** the technologies that let engines run and draw inside a browser.
+- **Wishlist:** a list where Steam users save games they're interested in.
+
+### X
+
+- **Xbox Accessibility Guidelines (XAG):** Microsoft's published advice on accessible games.
+
+## Appendix C: Where to Learn More
+
+### Books
+
+- **Game Programming Patterns** by Robert Nystrom. The clearest book on structuring game code, and free to read on its website.
+- **The Art of Game Design: A Book of Lenses** by Jesse Schell. A big toolbox of questions to ask about your design.
+- **A Theory of Fun for Game Design** by Raph Koster. Short and illustrated; argues that fun is learning.
+- **Designing Games** by Tynan Sylvester (O'Reilly). How mechanics create emotions.
+- **Game Feel** by Steve Swink. A whole book about Section 15.
+- **Level Up! The Guide to Great Video Game Design** by Scott Rogers. Friendly and practical, strong on levels.
+- **Game Engine Architecture** by Jason Gregory. How large engines are put together, for when you want to look underneath.
+- **Blood, Sweat, and Pixels** by Jason Schreier. True stories of how hard finishing is, even for professionals.
+
+### Official Docs and References
+
+- **[docs.godotengine.org](https://docs.godotengine.org):** the manual and class reference. Check that the version in the corner matches yours. Do the "Your first 2D game" tutorial.
+- **Unity Learn** and **Epic's developer documentation:** free courses and references for the other two big engines.
+- **[Steamworks documentation](https://partner.steamgames.com/doc/home)** and **itch.io's creator docs:** the current rules, straight from the source.
+- **[Game Accessibility Guidelines](https://gameaccessibilityguidelines.com)** and **Microsoft's Xbox Accessibility Guidelines:** concrete, prioritized advice.
+
+### Articles and Talks
+
+- **"Fix Your Timestep!"** by Glenn Fiedler. The classic explanation of Section 7.
+- **[Red Blob Games](https://www.redblobgames.com)** by Amit Patel. Interactive explanations of pathfinding, grids and noise. A treasure.
+- **["Celeste & Forgiveness"](https://maddymakesgames.com/articles/celeste_and_forgiveness/)** by Maddy Thorson. Small kindnesses in a famously hard game.
+- **"Juice it or lose it"** by Martin Jonasson and Petri Purho, and **"The Art of Screenshake"** by Jan Willem Nijman. Two lively talks about feedback.
+- **"Building a Better Jump"** by Kyle Pittman (GDC). The jump formulas, taken further.
+- **"Steering Behaviors for Autonomous Characters"** by Craig Reynolds. The original source for Section 17's first layer.
+
+### YouTube and Video
+
+- **Game Maker's Toolkit:** thoughtful videos about design, with a popular yearly jam.
+- **GDC:** hundreds of free talks by people who shipped the games you know.
+- **GDQuest:** Godot tutorials with good habits.
+
+### Communities and Practice
+
+- **itch.io jams:** there's always one starting soon. Pick a small, friendly one.
+- **Global Game Jam:** a yearly in-person event at locations around the world.
+- **The Godot forum and Discord,** and general game development forums. Search first, then ask with a small example.
+- **Your local library, school or maker space.** The best playtesters are in the room.
+
+### Sibling Guides
+
+- *The "Pro Enough" Guide to 3D Math & Transformations*, *3D Modeling*, *Organic Modeling & Digital Sculpting* and *Shaders & Real-Time Graphics* for the third dimension.
+- *The "Pro Enough" Guide to Music Theory & Songwriting* and *Recording, Mixing & Spatial Audio* for sound.
+- *The "Pro Enough" Guide to Git & GitHub*, *Python*, *JavaScript* and *Algorithms & Data Structures* for the code.
+- *The "Pro Enough" Guide to Creating with AI* for generated assets, and *Starting a Small Business* for the paperwork.
+
+### One Final Rule of Being "Pro Enough"
+
+**A finished small game beats an unfinished masterpiece.** Nobody can play the one in your head. Go make something tiny, show it to one person, and make the next one better.
+
+## Appendix D: Answers to the Try It Yourself Problems
+
+Exercises about your own ideas, games or opinions have no single answer; where that's the case, there's a note on what to look for.
+
+**§1.** Open. A good answer for the producer: the feature would have multiplied testing, or blurred what the game is about.
+
+**§2.** (a) Goal: three in a row. Verb: place a mark. Obstacle: the opponent. Feedback: the mark on the board. (b) Interesting decisions: the best move is always known. (c) Open; one example is that each player may have only three marks at a time and must move the oldest.
+
+**§3.** Open. If (b) still has "and" in it twice, cut again.
+
+**§4.** Open. One reason is enough. "It's the one I know" is a good one.
+
+**§5.** (b) It moves 300 pixels per *frame*, about 18,000 per second at 60 fps, and vanishes off the screen. (c) $300 \times 0.5 = 150$ pixels, in 30 frames.
+
+**§6.** (a) $12/60 = 0.2$ and $12/144 \approx 0.083$. (b) The countdown and the clouds. The coin and the jump's launch speed are one-time events. (c) Up, to about 99.8.
+
+**§7.** (a) The pool holds 45 ms: 2 ticks (33.3 ms), with 11.7 ms left. (b) $8.35/16.7 = 0.5$, so at 93. (c) 120.
+
+**§8.** (a) 0, 0.5 and 1.0. (b) 6. (c) Typical words: "sticky," "it ignores me," "unfair."
+
+**§9.** (b) The key; for example `collected`. (c) Their common parent, usually the level. (d) The path would no longer be right, and the game would report an error on a null instance when the key is picked up.
+
+**§10.** (a) For example: cars go → (button pressed) → cars slow → (3 s) → walk → (10 s) → cars go. (b) With no arrow, it's ignored. That's fine, or you might remember it for later. (c) $2^4 = 16$ combinations, so 12 are meaningless.
+
+**§11.** (a) $(300, -400)/500 = (0.6, -0.8)$; above, because Y is negative. (b) $\sqrt 2 \approx 1.41$. (c) The dot product is $-3$, so the player is behind it.
+
+**§12.** (a) $v = 400/0.8 = 500$ px/s and $g = 400/0.64 = 625$ px/s². (b) $250 \times 0.8 = 200$ pixels.
+
+**§13.** (a) It must move at most 18 pixels per tick: $18 \times 60 = 1{,}080$ px/s. (b) Rigid; area; static; a character body whose mask leaves out the walls. (c) Everything stops at the wall, because 50- and 100-pixel steps now land in it. The bug hasn't gone. It's hiding.
+
+**§14.** (a) $0.5^2 = 25\%$, gone in $0.5/1.8 = 0.28$ s. (b) $600 \times 0.7 = 420$ pixels. (c) At 2 the camera falls behind, and a fast climber can't see the next ledge. At 20 every hop jerks the view, which is worse for people prone to motion sickness.
+
+**§15.** (d) Every ordinary landing now shakes the screen. For most people, that's about a minute.
+
+**§16.** Open. Expect hesitation wherever you skipped the "introduce" beat.
+
+**§17.** (a) 12 steps, down from 14, and that's the minimum for this start and goal. (b) After "hurt" and before "chase": chasing with an empty weapon is pointless, but survival comes first. (c) Like a random punishment: 0.1 seconds is shorter than human reaction time.
+
+**§18.** (a) $2 \times 6 - 1 = 11$ draws. (b) $0.9^{20} \approx 12\%$.
+
+**§19.** (a) Ease out for appearing, ease in for leaving. (c) Usually a couple of minutes: one `if`. That's the point.
+
+**§20.** (a) About −12 dB. (b) No. A falling tone under a rising character feels wrong, although the rules are the same. (c) It starts to sound mechanical.
+
+**§21.** (c) Nothing: `main.gd` reacts to pause only while playing or paused. Returning to the title would be a reasonable change.
+
+**§22.** (a) For example:
+
+```gdscript
+if version < 3:
+	data["volume"] = {"music": data.get("music", 0.6), "sfx": data.get("sfx", 0.8)}
+	data.erase("music")
+	data.erase("sfx")
+	version = 3
+```
+
+You'd also change `VERSION`, `defaults()`, the range checks and the code that reads the volumes. (b) The "version 1 migrates" check in `saves_survive_anything`. (c) Don't overwrite it. Keep a copy, tell the player, and start with defaults. (Our loader doesn't do this yet, which is a fair criticism.)
+
+**§23.** (c) Five per second, so it fails, unless the light is small or the brightness change is slight.
+
+**§24.** Open. If everything was "kept," you've written a wish list.
+
+**§25.** (a) 132 px/s, and 66. (b) 66 and 33. (c) For example: `check(is_equal_approx(tide.speed(tide.level - 600.0), tide.base_speed), "no hurry when close")`.
+
+**§26.** (a) So the jump replaces that tick's gravity. The other way around, the launch would lose one tick of gravity (about 35 px/s), and the jump would peak near 143 pixels rather than 157. (b) At 200 you can hardly steer in the air; at 20,000 you turn on a dime and jumps lose their weight. (c) Floaty moon jumps, as in many early platformers.
+
+**§27.** (a) $183 \times 0.65 \approx 119$ pixels. (b) The tests still pass, because every jump is still *possible*. They check for possible, not pleasant.
+
+**§28.** (a) A thermostat, a toilet's fill valve, a phone's screen brightness. (b) $(300 + 1207)/80 \approx 18.8$ s; the tide starts 300 pixels below the floor. (c) At 1 second lamps hardly matter. At 6 the threat evaporates.
+
+**§29.** (a) $500 - 1000 \times 0.2 = 300$ Hz: falling, so a loss, a fall or a power-down. (c) The "version 1 migrates" check. Your new setting simply takes its default.
+
+**§30.** (b) Only the first: "a lamp holds it still" fails, and so does the check after it. The menus don't care, and the robot is fast enough to win without lamps. (c) Gull Tower fails again, this time with 3 of 5 lamps and 6 crab hits, because this robot aims for lamps and so takes a slightly different route.
+
+**§31.** (b) The version number isn't shown anywhere. `ProjectSettings.get_setting("application/config/version")` gives it to you; add it to the title or credits page.
+
+**§32.** (a) $22.2 - 16.7 = 5.6$ ms; $7.75 - 6.94 = 0.8$ ms. (b) $200 \times 199 = 39{,}800$; $400 \times 399 = 159{,}600$, about four times as many for twice the enemies.
+
+**§33.** (a) It rebuilds the folder by importing everything, so there's no reason to store it. (b) No. The video is still in the history. Removing it means rewriting history, which needs care and agreement from everyone who has a copy.
+
+**§34.** (a) 120 ms, a bit over 7 ticks. (b) For example, a code containing the seed and your time that a friend can try to beat. (c) Each computer would draw different random numbers, and a replay would draw new ones, so the simulations would drift apart.
+
+**§35.** Open. Most people's first count is above ten.
+
+**§36.** (b) Pay the fee by May 11 at the latest. Have the page public as "coming soon" by May 18, which means submitting it by about May 11. Submit the build in time for its review too. Because tax checks can take up to 30 days, start in April. Earlier is better for every item. (c) 200.
+
+**§37.** (a) Best times, unlocked towers, options and key bindings, in one file on the player's own device. (b) Nicknames, scores and network addresses; now you need security, deletion on request, moderation of names, a privacy policy and a plan for children. (c) For example, a code to share by hand, as in §34, or scores under randomly chosen lamp names that are never linked to anyone.
+
+**§38.** (a) 600 × \$10 × 0.7 = \$4,200, or \$10.50 an hour.
+
+**§39.** (a) No. "Non-commercial" is vague enough that a donate button is a risk. Ask the author in writing, or choose CC0 or CC BY music.
+
+**§40.** (a) Missing `delta`; check the movement line. (b) "Held" used in place of "just pressed," or a state that's re-entered every tick; print when the sound fires. (c) Capital letters: Linux treats `Player.PNG` and `player.png` as different files. (d) No interesting decisions, or no reason to return; watch where attention drops, starting from the core loop.
