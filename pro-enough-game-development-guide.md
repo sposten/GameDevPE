@@ -115,7 +115,7 @@ A good first project:
 - uses art you can make yourself, or simple shapes;
 - could be finished in a few weekends, if your estimate were right. It won't be. Double it, and check it still sounds bearable.
 
-Classics are ideal practice precisely because the design is already solved: a brick breaker, a snake, a one-screen shooter. Clone one privately to learn, then change a rule to make it yours. (Game *rules* generally aren't protected by copyright, but names, art, music, code and characters are, so an exercise clone shouldn't be published wearing somebody else's branding.)
+Classics are ideal practice precisely because the design is already solved: a brick breaker, a snake, a one-screen shooter. Clone one privately to learn, then change a rule to make it yours. (In US law, copyright doesn't cover a game's idea or its method of play, but it does cover art, music, code and characters, and names are often trademarks. So don't publish an exercise clone wearing somebody else's branding.)
 
 #### The Vertical Slice and the Horizontal Trap
 
@@ -1648,4 +1648,423 @@ Our preset leaves **threads** off. That's Godot's default for the web, and it me
 The next-to-last catches the classic "works on my machine": a file you forgot to commit.
 
 > **Try It Yourself (20 mins):** (a) Export the game and play it in a browser. (b) Go through the checklist for real. One of the items is *not* satisfied by our project as it stands (besides the last). Find it, and fix it. (c) Give the game to one person, say nothing, and write down the first thing they say out loud.
+
+## Part 5: Out in the Real World
+
+### 32. Performance: Budgets and Profiling
+
+Players don't notice a fast game. They notice a hitch. Your job is to finish every frame on time, on *their* computer, which is older than yours.
+
+#### Think in Milliseconds, Not FPS
+
+At 60 frames per second you have $1000/60 = 16.7$ milliseconds for everything. At 30 fps it's 33.3, and at 120 it's 8.3. Milliseconds add up, while frame rates don't. "This effect costs 2 ms" is a useful sentence. "This effect costs 10 fps" isn't, because going from 60 to 50 fps costs 3.3 ms, but going from 200 to 190 costs a quarter of one.
+
+![A bar divided into rules 2 ms, physics 2.5 ms, drawing 4 ms, audio 1.5 ms and spare 6.7 ms, ending at a deadline of 16.7 ms.](figures/budget.svg)
+
+*Figure 20. An example budget (made-up numbers, not a measurement). The spare part isn't waste. It covers slower computers and bad moments.*
+
+The *worst* frame matters more than the average. A game at 60 fps with a 100 ms freeze every few seconds has a fine average and feels awful.
+
+#### CPU or GPU?
+
+Two processors share the work, and the slower one sets the pace. The **CPU** runs rules, physics and scripts, and prepares lists of things to draw. The **GPU** draws them. A quick test: shrink the window a lot. If the frame rate jumps, the GPU was struggling with pixels. If it doesn't change, look at the CPU. *The "Pro Enough" Guide to Modern GPU Design* and *The "Pro Enough" Guide to Shaders & Real-Time Graphics* go deep on that side.
+
+#### Measure First
+
+Guessing is a great way to optimize the wrong thing for a weekend. Godot's editor has a **Profiler** and **Monitors** in its Debugger panel that show time per function, objects, and draw calls. For one function, a stopwatch is enough:
+
+```gdscript
+var start := Time.get_ticks_usec()
+for tower_seed in 1000:
+	Tower.build(tower_seed, 28, player.reach)
+print("%.0f us per tower" % ((Time.get_ticks_usec() - start) / 1000.0))
+```
+
+On an Apple M5 Max, the best of five runs was 62 microseconds per tower. A phone might take many times longer, and it would *still* be invisible: we build one tower, once. That's the most valuable outcome of measuring. You learn what you can stop worrying about.
+
+#### The Usual Suspects
+
+| Symptom | Often it's | Try |
+| :--- | :--- | :--- |
+| Slow with many enemies | each one checking every other | a grid or an area query; spread work over frames |
+| A hitch when something first appears | loading or shader compilation | load early, behind a menu |
+| Slow only on big screens | too many pixels, layered transparency | lower internal resolution, fewer overlapping effects |
+| Slowly gets worse | things created and never freed | watch the object count, use `queue_free()` |
+| Many draw calls | hundreds of different textures or materials | share materials, combine images |
+
+And the general order: do less, do it less often, do it with a better algorithm, and only then write cleverer code. For large counts of small things such as bullets, **pooling** (reusing objects instead of creating and freeing them) helps in many engines.
+
+Test on the weakest device you intend to support, and do it early. Laptops also slow down when they're hot, so play for fifteen minutes, not one.
+
+> **Try It Yourself (8 mins):** (a) How many milliseconds does going from 60 to 45 fps cost? From 144 to 129? (b) You have 200 enemies, and each checks its distance to all the others. How many checks per frame? What about 400 enemies? (c) Open the Profiler while playing *Wick*. Which function takes the most time?
+
+### 33. Version Control for Games
+
+Use Git from the first day. *The "Pro Enough" Guide to Git & GitHub* teaches it from scratch. This section covers only what's peculiar to games: they contain big files that Git can't merge.
+
+#### What to Commit
+
+For a Godot project:
+
+- **Commit** `project.godot`, scenes, scripts, source assets, and the small `.import` and `.uid` files that appear beside them. They hold your import settings and the stable IDs that let you move files without breaking links.
+- **Ignore** the `.godot/` folder. It's a cache that Godot rebuilds. Ignore your exported builds too.
+- **Never commit** signing keys, store passwords or `export_credentials.cfg`.
+
+Our ignore file for the game is really just two lines:
+
+```text
+.godot/
+build/
+```
+
+(Unity projects must ignore `Library/` and commit every `.meta` file. Both mistakes are rites of passage.)
+
+#### Big Files
+
+Git stores every version of every file. Edit a 40 MB texture ten times and everyone who clones the repository downloads hundreds of megabytes. GitHub warns above 50 MiB per file and refuses anything over 100 MiB. **Git LFS** (Large File Storage) keeps big files elsewhere and puts small pointers in the repository:
+
+```bash
+git lfs install
+git lfs track "*.psd" "*.wav" "*.blend"
+git add .gitattributes
+```
+
+Turn it on *before* you add the files, and check your host's storage limits. Teams with truly enormous art often use **Perforce** instead, which was designed for that.
+
+#### Scenes Don't Merge Well
+
+Godot's `.tscn` files are text, so Git can merge them in principle. In practice two people editing the same scene will have a bad afternoon. Prevent it: split big scenes into small ones, and tell each other who's working on what. For pictures and sounds, there's no merging at all. Somebody's version wins.
+
+#### Save the Playable Moments
+
+Tag every build that you hand to somebody (`git tag playtest-3`). When a tester reports a bug, you can return to exactly what they played. And keep `main` playable at all times. If you do only one thing from this section, do that.
+
+> **Try It Yourself (8 mins):** (a) Copy our `code/wick/` folder, delete `.godot/` if it exists, and open it. What does Godot do, and what does that tell you about ignoring the folder? (b) You accidentally committed a 300 MB video last week and removed it today. Is your repository small again? Why?
+
+### 34. Multiplayer, in Outline
+
+Read this section before you add multiplayer to your first game. Its main advice is: don't. Not because it's impossible, but because it multiplies the cost of nearly everything else. If you want people to play *together*, consider two players on one keyboard or couch. It's charming, and about a hundredth of the work.
+
+#### The Core Problem
+
+Information takes time to travel. Within a city it might be 10 to 20 milliseconds each way, and across an ocean over 100. So every player sees a slightly different, slightly old world, and the whole art is in hiding that.
+
+```mermaid
+sequenceDiagram
+    participant A as Player A
+    participant S as Server
+    participant B as Player B
+    A->>A: Jump now (predicted)
+    A->>S: "I pressed jump"
+    S->>S: Check it, apply the rules
+    S->>A: "You are here" (correct if needed)
+    S->>B: "A jumped"
+    B->>B: Draw A slightly in the past, smoothly
+```
+
+*Figure 21. The common shape of a fast online game. Player A never waits for the server, and Player B sees A a moment late.*
+
+- **Who's in charge?** Usually a **server** holds the truth. If each player's own computer decides, cheating is trivial.
+- **Client-side prediction:** your own character moves immediately, and the server corrects it if it disagrees.
+- **Interpolation:** other players are drawn slightly in the past, blended between updates. It's Section 7's trick again.
+- **Rollback:** the game guesses the opponent's input, and if the guess was wrong it rewinds and replays a few ticks. Popular in fighting games. It requires a perfectly repeatable simulation.
+
+#### Choose the Easiest Kind That Works
+
+| Kind | Difficulty | Examples |
+| :--- | :--- | :--- |
+| Leaderboards, shared daily seed | low | race against a list |
+| Turn-based | low to medium | cards, chess |
+| Slow and cooperative | medium | farming, building |
+| Fast and competitive | very high | shooters, fighters |
+
+Then add everything that isn't code: servers that cost money monthly, players who need somebody to play *with* (an empty lobby kills a small game), cheaters, and **moderation**. Any text or voice chat between strangers brings a duty of care: at the very least mute, block and report. If children may play, see Section 37 before you add chat of any sort.
+
+Godot has high-level multiplayer built in, and *The "Pro Enough" Guide to IP Networking* explains what's under it.
+
+> **Try It Yourself (5 mins):** (a) A signal takes 60 ms each way. Without prediction, how long after pressing jump would you see your character move? How many ticks at 60 Hz is that? (b) Design a "multiplayer" feature for *Wick* that needs no server at all. (c) Why would `randf()` in the game rules break rollback?
+
+### 35. Playtesting: Watching People Suffer, Politely
+
+You can't see your own game any more. You know where every ledge is and what every icon means. A **playtest** borrows somebody else's eyes, and it's the most useful hour in game development.
+
+#### How to Run One
+
+1. **Start embarrassingly early**, with gray boxes. Feedback on a finished game is a list of regrets.
+2. **Get people who aren't your friends**, if you can, and at least one who rarely plays games.
+3. **Say this:** "I'm testing the game, not you. Please think out loud. I can't answer questions while you play." Then be quiet.
+4. **Stay quiet.** This is agony. When they miss the obvious door, write it down. You won't be there to explain when strangers download it.
+5. **Watch hands and faces.** Leaning in, sighing, reaching for a phone: that's your data.
+6. **Ask afterward**, with open questions: "What was going on there?" "When were you most confused?" "What would you tell a friend this game is?" Avoid "Did you like it?" People are kind, and they'll say yes.
+
+Three to five testers per round is plenty to find the big problems. Fix those, then find *new* people, because you only get one first impression per person.
+
+If you record video or keep names, get permission. If a tester is a child, get a parent's.
+
+#### Reading Feedback
+
+Players are nearly always right that something is wrong, and often wrong about the fix. "Make the jump higher" may really mean "I can't tell which ledges I can reach." Hunt for the problem behind the suggestion.
+
+| They say | It might mean |
+| :--- | :--- |
+| "It's too hard" | the last failure felt unfair, or restarting is slow |
+| "The controls are bad" | input delay, no buffer, or an unclear landing spot |
+| "It's boring" | no decisions for the last minute |
+| "I didn't know I could do that" | the introduction beat is missing |
+| "It's good!" (looking at a phone) | it isn't, yet |
+
+#### A Log You Can Copy
+
+| Tester | Experience | Where they got stuck | What they said | Quit or finished? | Change to try |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| P1 | plays daily | | | | |
+| P2 | hardly plays | | | | |
+
+For *Wick*, the first questions would be: do people understand that lamps hold the water, without being told? Is Gull Tower really harder than The Long Light, as the robot suggests? Does anyone quit before the second tower?
+
+> **Try It Yourself (30 mins):** Run a real playtest of any small game with one person, following the steps above. Afterward, count how many times you had to stop yourself from speaking. Each one is something that the game should be saying.
+
+### 36. Shipping: the Web, itch.io, Steam and Phones
+
+Shipping is a skill of its own, and the first time is easier when the stakes are small. Release your first game for free on the web. You'll learn the whole pipeline, and people are generous toward a free little game.
+
+```mermaid
+flowchart LR
+    A["Feature freeze"] --> B["Release build from a clean copy"]
+    B --> C["Test the build, not the editor"]
+    C --> D["Store page: name, pictures, text"]
+    D --> E["Age rating and privacy forms"]
+    E --> F["Review and waiting periods"]
+    F --> G["Launch"]
+    G --> H["Watch, fix, thank people"]
+```
+
+*Figure 22. The road to release. Beginners plan for the first box and the last.*
+
+#### What Each Store Wants (December 2026)
+
+| Store | Cost to enter | The store's share | Know before you go |
+| :--- | :--- | :--- | :--- |
+| **itch.io** | free | you choose; the default is 10%, plus payment processing | Web games: a ZIP with up to 1,000 files and 500 MB unpacked |
+| **Steam** | \$100 per game, returned after \$1,000 in adjusted gross revenue | 30%, falling to 25% above \$10 million and 20% above \$50 million | 21 days between paying the fee and releasing, for your first titles; page public as "coming soon" for at least 2 weeks |
+| **Epic Games Store** | check their current terms | 0% on a product's first \$1 million per year, then 12% | also relevant to Unreal's reduced royalty |
+| **Apple App Store** | \$99 per year | 30%, or 15% in the Small Business Program (under \$1 million a year) | every version is reviewed by people |
+| **Google Play** | \$25 once | changing region by region during 2026; the new scheme starts at 10% on the first \$1 million a year | new personal accounts need a closed test with 12 testers for 14 days |
+
+*(Simplified, and from the stores' own pages in December 2026 where possible. Exceptions abound. Read the current terms.)*
+
+#### itch.io, Step by Step in Outline
+
+Export for the web as in Section 31, make sure `index.html` is at the top level of the folder, ZIP the *contents*, create a project, choose the HTML kind, upload, mark the file as playable in the browser, and set the size of the game frame. Keep it as a draft and try it yourself before you make it public.
+
+#### Steam
+
+Start early, because the calendar rules above add up. There's identity, bank and tax paperwork; Valve says tax verification alone can take up to 30 days. The store page is reviewed first, typically in 3 to 5 business days, and they suggest submitting it at least a week before you need it. The game build is reviewed too. You'll also fill in a **content survey**, which asks about mature content and about generative AI used in what players see or hear.
+
+Publish the store page as soon as it looks good, usually months ahead, since **wishlists** collected before launch are how most of your first-week players find out. Also keep in mind that Steam generally refunds games on request within 14 days if they've been played less than two hours. That's relevant if your game is 40 minutes long.
+
+#### Phones
+
+Mobile means touch controls, notches, battery life, interruptions and dozens of screen shapes, so treat it as a redesign, not an export button. Apple rejects apps that crash, contain placeholder content or are little more than a wrapped website. If you have accounts, people must be able to delete theirs in the app. Google requires new apps and updates to target a recent Android version (Android 16, API level 36, since August 31, 2026). *The "Pro Enough" Guide to App Development, from Idea to App Store* walks through both stores.
+
+#### Being Found
+
+Honest news: thousands of games come out every month, and most are seen by nearly nobody. You can't control luck, but you can control this much:
+
+- **The first picture.** Show play, not a logo.
+- **The first sentence.** What do I *do* in this game?
+- **The first seconds of the trailer.** Start with action. Nobody waits for your logo animation.
+- **Talking to people early**, in places where fans of that kind of game already gather, as a person rather than an advertisement.
+
+And measure success sensibly for a first game: finished, public, and ten strangers played it. That's a real achievement.
+
+> **Try It Yourself (20 mins):** (a) Write the first sentence of *Wick*'s store page in at most 20 words, with a verb. (b) You want to launch your first Steam game on June 1. Using the 21-day and two-week rules and a week for reviews, which steps have to happen by when? (c) At \$5 a copy, how many full-price sales is \$1,000 of gross revenue?
+
+### 37. Ratings, Privacy and Players Who Are Kids
+
+> [!IMPORTANT]
+> This section is general information, not legal advice. Laws differ between countries and are changing fast in this area. If your game is aimed at children, collects personal data or sells anything random, talk to a lawyer who knows games.
+
+#### Age Ratings
+
+Most countries have a rating system: **ESRB** in North America, **PEGI** in much of Europe, **USK** in Germany, **CERO** in Japan, and others. For digital games, you usually don't have to approach each one. Through the **International Age Rating Coalition (IARC)**, you fill in one questionnaire inside a participating store, such as Google Play or the Microsoft Store, and receive ratings for many regions. It's free to developers. Other stores, such as Apple's, have their own questionnaires. Answer truthfully, and again whenever an update changes the content: a wrong rating can get a game pulled.
+
+Ratings are no longer only about blood. Since June 2026, PEGI also looks at *how a game behaves*: in-game purchases, paid random items, pressure to come back every day, and communication. A new game with paid random items generally receives a PEGI 16.
+
+#### Collect Nothing, and Sleep Well
+
+The simplest privacy policy is the truth that you don't collect anything. *Wick* has no accounts, no analytics and no network code; times are stored on your own device. If you don't need the data, don't take it.
+
+Remember that things you *add* can collect data for you: ad networks, analytics packages, crash reporters, leaderboards. You're responsible for all of it, and the app stores require you to declare it. In Europe, the GDPR requires a legal basis for using personal data. Many US states and other countries have their own laws.
+
+#### Children
+
+In the United States, **COPPA** covers online services directed at children under 13, and those that knowingly collect their personal information. "Personal information" is broad; it includes persistent identifiers used by advertising systems. In general you need a parent's verifiable consent *before* collecting. The rule was updated in 2025, with most changes binding since April 22, 2026, including a separate parental consent before sharing a child's data with third parties for targeted advertising.
+
+"It's a game for everyone" isn't a shield. Bright cartoon characters and simple play may lead regulators to see it as directed at children. Practical steps:
+
+- For a kids' game: no third-party ads or analytics, no chat, no links out without a parental gate. Apple's Kids Category requires most of that already.
+- Never ask for more than you need, and never use a child's friends or fears to sell something.
+- Chat between strangers is the riskiest feature you can add. Preset phrases are far safer than free text.
+
+> **Try It Yourself (10 mins):** (a) List every piece of data that *Wick* stores and where. (b) Now imagine adding an online leaderboard with nicknames. What new data, risks and duties appear? (c) Design a version of that leaderboard that stores nothing about a person.
+
+### 38. Money and Ethics
+
+Wanting to be paid for your work is fine. *How* you get paid shapes the game itself.
+
+#### The Ways Games Earn
+
+| Model | Works when | The catch |
+| :--- | :--- | :--- |
+| **Free** | learning, portfolio, joy | none, really |
+| **Pay once** | a clear, complete experience | you have to convince people up front |
+| **Demo, then pay** | the first ten minutes sell the rest | the demo is one more thing to maintain |
+| **Expansions** | people want more | don't cut the ending out and sell it back |
+| **Cosmetics** | long-lived multiplayer | needs a large audience |
+| **Ads** | short mobile games | privacy duties, and it interrupts the fun |
+| **Subscription or live service** | a team that can feed it for years | never-ending work |
+
+For a first commercial game, *pay once* is easiest to build and easiest to feel good about.
+
+Do the sums before you quit anything. A \$5 game on a store that takes 30% leaves \$3.50. A thousand sales is \$3,500, before refunds, taxes and discounts. If it took you 500 hours, that's under \$7 per hour. Many good games never sell a thousand copies. *The "Pro Enough" Guide to Starting a Small Business* covers companies, taxes and contracts.
+
+#### Loot Boxes
+
+A **loot box** sells a random reward: you pay first, then find out what you got. Critics compare it with gambling, and for a small share of players the spending is ruinous. The rules are tightening:
+
+- **Apple** requires apps to show the odds before purchase.
+- **PEGI** gives newly rated games with paid random items at least a 16, as a rule.
+- **Belgium's** regulator declared paid loot boxes illegal gambling in 2018.
+- **Brazil** has prohibited paid loot boxes in games likely to be used by minors since March 2026.
+- In the **US**, the Federal Trade Commission announced a \$20 million settlement with the company behind *Genshin Impact* in January 2025. It included a ban on selling loot boxes to under-16s without a parent's consent.
+
+The simple solution is to sell people the thing they want, with a price on it.
+
+#### Dark Patterns
+
+A **dark pattern** is a design that works against the person using it. Learn to recognize them so you don't build one by copying a popular game:
+
+- a "Buy" button where "Continue" was a moment ago;
+- several layers of invented coins that hide what something costs in real money;
+- countdown offers that restart when they expire;
+- punishing people for not playing today;
+- making it easy to pay and hard to cancel or get a refund.
+
+This isn't only a matter of taste. In 2022 the FTC announced that Epic Games would pay \$245 million over *Fortnite* designs that led players into unwanted purchases, along with a separate \$275 million penalty over children's privacy.
+
+A test for any mechanic: **would you be comfortable explaining to the player, face to face, exactly how it works and why it's there?** "It's there to bring you back because you'd miss the game" is fine. "It's there because you'd otherwise notice what you've spent" isn't.
+
+#### Look After Yourself, Too
+
+The industry has a history of **crunch**, long stretches of unpaid overtime. Solo developers do it to themselves. Tired people write bugs, and burned-out people don't finish games. Cut scope, not sleep.
+
+> **Try It Yourself (10 mins):** (a) A \$10 game sells 600 copies at full price on a store with a 30% cut. What reaches you before taxes and refunds? If it took 400 hours, what's that per hour? (b) Open a free mobile game and list every dark pattern you find in the first ten minutes. (c) Redesign one so that it still earns money, honestly.
+
+### 39. Licenses, Credits, Postmortems and Your Next Game
+
+#### Using Other People's Work
+
+You don't have to make everything. You do have to have permission. "I found it on the internet" isn't permission, and neither is "I credited them." Common licenses:
+
+| License | May I sell my game with it? | What I owe |
+| :--- | :--- | :--- |
+| **CC0** (public domain) | yes | nothing, though a thank-you is kind |
+| **CC BY** | yes | credit, a link to the license, and a note about changes |
+| **CC BY-SA** | yes, with care | credit, and adapted versions must use the same license |
+| **CC BY-NC** | no, if there's money involved | avoid it for anything you may ever sell |
+| **MIT, BSD, Apache** (code) | yes | include the license text |
+| **GPL** (code) | yes, but your game's code may have to be shared under it too | understand it first, and note it can conflict with some stores |
+| **Store or marketplace license** | usually | read it; some forbid redistribution or limit the engine |
+| **Fonts** | depends | needs to allow *embedding in software*; the SIL Open Font License does |
+
+Good sources include **Kenney** (large packs, all CC0), **OpenGameArt** and **Freesound** (check each item's license) and **Google Fonts**. *The "Pro Enough" Guide to 3D Modeling* and *The "Pro Enough" Guide to Creating with AI* discuss 3D assets and AI-generated ones.
+
+Keep a file from day one, updated at the moment you add something. Three months later you won't remember:
+
+```text
+FILE              SOURCE                    AUTHOR     LICENSE    CHANGED?
+door_creak.wav    example.com/sounds/123    A. Maker   CC BY 4.0  trimmed
+```
+
+Godot itself is under the MIT license, so your game has to include its notice somewhere. A line on the credits screen linking to godotengine.org/license is one of the ways that Godot's documentation accepts. Our credits page does exactly that.
+
+And credit *people*: testers, friends who helped, whoever brought you tea. It costs nothing.
+
+#### The Postmortem
+
+When it's done, or when you stop, spend one hour writing a **postmortem**:
+
+1. What did I set out to make? What did I make?
+2. Three things that went well, and why.
+3. Three that didn't, and why.
+4. How long did I think it would take, and how long did it take? (Write down the ratio. It's your personal multiplier for next time.)
+5. What will I do differently?
+
+*Wick*'s own, as far as it can be written before anyone has played it. **Went well:** the rules lived apart from the screen, so testing was easy; the robot found a design flaw, not just a bug; the cut list held. **Went less well:** the generated towers all have the same rhythm; the second tower may be out of order; the version number never made it onto the screen. **Next time:** a stranger should play it before the options menu is built, not after.
+
+#### What Next?
+
+Make another small one. Then another. Three finished tiny games teach more than one abandoned giant. A decent path: a clone with a twist, a jam game, a small original, and only then something you'd charge for. For work in the industry, a portfolio of finished, playable things with a clear note on what *you* did beats a folder of tutorials.
+
+> **Try It Yourself (15 mins):** (a) You want to use a CC BY-NC song in a free game with a "donate" button. Is it safe? What would you do? (b) Write a postmortem for the last project you finished *or* abandoned, games or not. (c) Pick the date of a game jam in the next two months and put it on your calendar.
+
+### 40. My Game Is Broken (or No Fun), Now What?
+
+Something's wrong. Breathe. It's one of two very different problems, and mixing them up wastes days.
+
+```mermaid
+flowchart TD
+    A["Something is wrong"] --> B{"Does it do what I intended?"}
+    B -- "no: broken" --> C["Make it happen again, every time"]
+    C --> D["Read the FIRST error"]
+    D --> E["Halve the problem until it's tiny"]
+    E --> F["Fix it, then add a test"]
+    B -- "yes, but no fun" --> G["Watch someone play"]
+    G --> H["Where did interest drop?"]
+    H --> I["Change one big thing, test again"]
+```
+
+*Figure 23. A bug is a difference between intent and behavior. No fun means the intent needs work.*
+
+#### It's Broken
+
+**The method.** (1) Reproduce it. A bug you can trigger is half solved. Fixed seeds and a fixed timestep help enormously. (2) Read the *first* error in the output, not the last. Later ones are often consequences. (3) What changed since it worked? `git diff` knows. (4) Cut the problem in half: disable half the scene, then half of that. (5) Print or draw what you *believe* is true, such as the state, the speed, the target. One belief will be wrong.
+
+| Symptom | Usual cause | First thing to try |
+| :--- | :--- | :--- |
+| Runs faster on a better computer | missing `delta` | Section 6: is it a rate? |
+| Falls through the floor | layers and masks, or no shape | turn on *Visible Collision Shapes* in the Debug menu |
+| Passes through thin walls | tunneling | sweep, use rays, thicken the wall (Section 13) |
+| Jump sometimes doesn't work | pressing a hair early or late | buffer and coyote time (Section 8) |
+| Jitter while moving | rules and drawing out of step, or camera in the wrong function | physics interpolation; move the camera on the physics tick |
+| "Invalid access … on a null instance" | the node isn't there *yet*, or any more | check the path; use `_ready`; `is_instance_valid()` |
+| "Not declared in the current scope" on a fresh copy | project never imported | `godot --headless --path . --import` |
+| Drifts with nobody touching the stick | no dead zone | Section 8 |
+| Works in the editor, not in the export | file missing from the export, or upper and lower case in a file name | check the export filter; keep names lowercase |
+| Web build is silent | the browser wants a click first | start sound after input |
+| Web build shows an error about isolation or shared memory | exported with threads, on a host without the headers | export without threads |
+| Pausing doesn't pause everything, or freezes the menu | process mode | menus *Always*, world *Pausable* |
+| A hitch the first time something appears | loading in the middle of play | load it before play begins |
+| Old saves crash the new version | no version number, no checks | Section 22 |
+
+#### It Works, but It's No Fun
+
+First, strip it down: turn off the art, the music and the upgrades, and play only the core verb. Is *that* pleasant? If not, stop adding and fix it. If yes, work along this list:
+
+1. **Is the goal clear?** Ask a player what they're trying to do.
+2. **Does every action get an answer**, right away?
+3. **Are there decisions**, or only instructions?
+4. **Is something at stake?** No risk, no tension. All risk, no joy.
+5. **Is the bad luck or the failure *mine*?** Players accept a loss they understand.
+6. **How long from failing to trying again?** Aim for a second or two.
+7. **Double it or halve it.** Twice the speed, half the enemies, a third of the length. Extremes reveal what matters.
+8. **Take something out.** The fun is often hiding behind a feature you're proud of.
+
+If it still isn't fun after a few honest rounds, you may stop. Write the postmortem, keep the parts, and start the next one. Professionals abandon prototypes all the time. The skill isn't in never being wrong, it's in finding out cheaply.
+
+> [!TIP]
+> **The most common fix of all: go for a walk.** The second most common: explain the bug out loud to someone, or to a rubber duck. You'll often hear the mistake in your own sentence.
+
+> **Try It Yourself (10 mins):** Match each report to a likely cause and a first check. (a) "On my friend's 144 Hz monitor the enemies are super quick." (b) "The door sound plays 60 times a second." (c) "It worked on Windows, but the Linux build can't find `Player.PNG`." (d) "I finished it, and I can't say why I'd play again."
 
